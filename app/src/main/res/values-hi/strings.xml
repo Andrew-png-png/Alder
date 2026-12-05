@@ -50,8 +50,6 @@
     <string name="nav_profile">प्रोफ़ाइल</string>
     <string name="nav_search">खोजें</string>
 
-<string name="action_later">बाद में</string>
-    <string name="action_install">इंस्टॉल करें</string>
 <string name="menu_switch_profile">प्रोफ़ाइल बदलें</string>
     <string name="menu_settings">सेटिंग</string>
     <string name="action_play">चलाएँ</string>
