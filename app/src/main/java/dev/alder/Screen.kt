@@ -137,7 +137,7 @@ abstract class Screen : Activity() {
         // Disk cache for pictures (and anything else whose server allows caching), and last time's answers.
         android.net.http.HttpResponseCache.install(java.io.File(cacheDir, "http"), 250L * 1024 * 1024)
         Http.saved = java.io.File(cacheDir, "answers")
-        Http.userAgent = "Alder/${Updates.mine(this)} (Android ${android.os.Build.VERSION.RELEASE}; ${android.os.Build.MODEL})"
+        Http.userAgent = "Alder/${AppVersion.name(this)} (Android ${android.os.Build.VERSION.RELEASE}; ${android.os.Build.MODEL})"
     }
 
     override fun onDestroy() {
@@ -148,38 +148,9 @@ abstract class Screen : Activity() {
         super.onDestroy()
     }
 
-    /**
-     * Downloads [release] and hands it to Android's installer. Alder closes to be replaced and doesn't open again by
-     * itself, so the viewer is told first. Without permission to install apps, Android's page for it opens, and the
-     * install goes on when the viewer comes back with it allowed; a TV without that page gets the steps instead.
-     */
-    protected fun installUpdate(release: Updates.Release) {
-        if (!Updates.canInstall(this)) {
-            pendingInstall = release
-            if (!Updates.askToInstall(this)) {
-                pendingInstall = null
-                choose(getString(R.string.updates_allow_title), listOf(getString(R.string.action_ok)),
-                    getString(R.string.updates_allow_steps)) {}
-            }
-            return
-        }
-        android.widget.Toast.makeText(this, getString(R.string.updates_downloading, release.version),
-            android.widget.Toast.LENGTH_LONG).show()
-        background({ Updates.install(applicationContext, release) }) { r ->
-            if (r.isFailure) choose(getString(R.string.updates_download_failed), listOf(getString(R.string.action_ok)),
-                getString(R.string.updates_download_failed_desc)) {}
-        }
-    }
-
-    // An update waiting on the TV's permission to install apps: it goes on when the viewer comes back with it allowed.
-    private var pendingInstall: Updates.Release? = null
-
     override fun onResume() {
         super.onResume()
-        if (Settings.uiScale(this) != builtScale) return recreate() // the size changed while this screen was behind
-        val release = pendingInstall ?: return
-        pendingInstall = null
-        if (Updates.canInstall(this)) installUpdate(release)
+        if (Settings.uiScale(this) != builtScale) recreate()
     }
 
     /** Runs [work] off the main thread and hands its result back on it, unless the screen is gone. */
@@ -946,7 +917,7 @@ abstract class Screen : Activity() {
     }
 
     /** Highlights come from CHANGELOG.md; the full release notes remain one remote action away. */
-    protected fun whatsNew(version: String = Updates.mine(this), quiet: Boolean = false) {
+    protected fun whatsNew(version: String = AppVersion.name(this), quiet: Boolean = false) {
         val changelog = runCatching { assets.open("CHANGELOG.md").bufferedReader().use { it.readText() } }.getOrDefault("")
         val debug = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         val preview = if (debug) changesFor(changelog, "Unreleased") else emptyList()

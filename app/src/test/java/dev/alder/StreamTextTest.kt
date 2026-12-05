@@ -5,15 +5,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class StreamTextTest {
-    @Test fun sizeAndSeedersComeFromTheAddonText() {
-        val torrentio = JSONObject().put("name", "Torrentio\n4k").put("infoHash", "65fc916711647cfe3a5ab0e3718f776414a5914f")
-            .put("title", "Night of the Living Dead 1968 2160p BluRay\n👤 52 💾 4.35 GB ⚙️ YTS")
-        val s = requireNotNull(Stream.from(torrentio, allowTorrents = true))
+    @Test fun p2pSourcesAreRejectedAndDirectStreamMetadataStillParses() {
+        val p2p = JSONObject().put("name", "Torrentio 4k").put("infoHash", "65fc916711647cfe3a5ab0e3718f776414a5914f")
+        assertNull(Stream.from(p2p, allowTorrents = true))
+        assertNull(Stream.from(JSONObject().put("url", "magnet:?xt=urn:btih:abcdef")))
+        assertNull(Stream.from(JSONObject().put("url", "https://example.org/file.torrent")))
+        val direct = JSONObject().put("url", "https://example.org/video.mkv")
+            .put("title", "Night of the Living Dead 1968 2160p BluRay · 4.35 GB")
+        val s = requireNotNull(Stream.from(direct))
         assertEquals(4_350_000_000L, s.size)
-        assertEquals(52, s.seeders)
         assertEquals(812_000_000L, sizeIn("1080p · 812 MB · 10 MB/s"))
         assertEquals(0L, sizeIn("no size here"))
-        assertNull(seedersIn("Torrentio 4k"))
     }
 
     @Test fun audioReadsFormatAndChannels() {

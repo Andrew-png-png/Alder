@@ -186,11 +186,12 @@ class Addon(val descriptor: JSONObject) {
         } catch (e: HttpError) {
             if (e.code == 404) emptyList<JSONObject>() else throw e
         }
-        val playable = all.mapNotNull { Stream.from(it, allowTorrents) }
-        return Streams(playable,
-            all.count { stream -> stream.text("url")?.let(TorrentSource::isTorrentUrl) ?: (stream.text("infoHash") != null) } -
-                playable.count { it.torrent != null },
-            all.count { it.text("url") == null && it.text("infoHash") == null && (it.text("externalUrl") ?: it.text("ytId")) != null })
+        val playable = all.mapNotNull { Stream.from(it) }
+        return Streams(playable, all.count { item ->
+            val u = item.text("url").orEmpty()
+            u.startsWith("magnet:", true) || u.startsWith("torrent:", true) ||
+                u.substringBefore('?').substringBefore('#').endsWith(".torrent", true) || item.text("infoHash") != null || item.has("torrent")
+        }, all.count { it.text("url") == null && it.text("infoHash") == null && (it.text("externalUrl") ?: it.text("ytId")) != null })
     }
 
     /**
@@ -410,7 +411,6 @@ class Opened(
 class Stream(
     val title: String, val description: String, val url: String, val headers: Map<String, String>,
     val size: Long, val filename: String?, val bingeGroup: String?,
-    val torrent: TorrentSource? = null,
 ) {
     /**
      * False for addon "actions" dressed up as streams, such as MyTrakt's "Mark Watched" (a 27 KB placeholder file).
@@ -427,17 +427,13 @@ class Stream(
         .replace(Regex("\\s*\\((.+?)\\)\\s*$"), "  ·  $1") + (debrid?.let { "  ·  ${it.name}" } ?: "")
 
     /** The debrid service it comes through, null for a direct link. */
-    val debrid: Debrid? = if (torrent == null) debridOf(title, url) else null
+    val debrid: Debrid? = debridOf(title, url)
 
     /** Its link as the player gets it: at once for a link, through the engine for a torrent. Off the main thread. */
-    fun open(context: android.content.Context, episode: Pair<Int, Int>? = null): Opened =
-        torrent?.open(context, filename, episode) ?: Opened(url, headers)
+    fun open(context: android.content.Context, episode: Pair<Int, Int>? = null): Opened = Opened(url, headers)
 
     /** True when [open] is instant (a link), so the player needn't wait for it on another thread. */
-    val opensAtOnce get() = torrent == null
-
-    /** Peers sharing it, as the add-on writes them ("👤 52"); null when it doesn't say. Matters only for P2P. */
-    val seeders: Int? = seedersIn("$title\n$description")
+    val opensAtOnce get() = true
 
     // What the release is, read from its file name and the addon's labels (AIOStreams writes "2160p", "DV", "HEVC"
     // into them; the file name says it for every addon). ponytail: name matching, not the file's real tracks.
@@ -503,25 +499,27 @@ class Stream(
 
     fun toJson(): JSONObject = JSONObject().put("name", title).put("description", description).put("url", url)
         .put("headers", JSONObject(headers)).put("size", size).put("filename", filename).put("binge", bingeGroup)
-        .apply { torrent?.let { put("torrent", it.toJson()) } }
+
 
     companion object {
+        @Suppress("UNUSED_PARAMETER")
         fun from(json: JSONObject, allowTorrents: Boolean = false): Stream? {
-            val url = json.text("url")?.takeUnless(TorrentSource::isTorrentUrl)
-            val torrent = if (url == null && allowTorrents) TorrentSource.from(json) else null
-            if (url == null && torrent == null) return null
+            val raw = json.text("url")
+            if (raw == null || json.text("infoHash") != null || json.has("torrent") ||
+                raw.startsWith("magnet:", true) || raw.startsWith("torrent:", true) ||
+                raw.substringBefore('?').substringBefore('#').endsWith(".torrent", true)) return null
+            val url = raw.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) } ?: return null
             val hints = json.optJSONObject("behaviorHints")
             val headers = hints?.optJSONObject("proxyHeaders")?.optJSONObject("request")
             return Stream(
                 json.text("name") ?: "",
                 json.text("description") ?: json.text("title") ?: "",
-                url.orEmpty(),
-                if (torrent != null) emptyMap() else headers?.keys()?.asSequence()?.associateWith { headers.getString(it) }.orEmpty(),
+                url,
+                headers?.keys()?.asSequence()?.associateWith { headers.getString(it) }.orEmpty(),
                 // Torrentio and most others write the size only in their text ("💾 4.35 GB"), not in videoSize.
                 hints?.optLong("videoSize")?.takeIf { it > 0 } ?: sizeIn("${json.text("description") ?: json.text("title")}\n${json.text("name")}"),
                 hints?.text("filename"),
                 hints?.text("bingeGroup"),
-                torrent,
             )
         }
 
@@ -530,7 +528,7 @@ class Stream(
             val headers = json.optJSONObject("headers") ?: JSONObject()
             return Stream(json.optString("name"), json.optString("description"), json.getString("url"),
                 headers.keys().asSequence().associateWith { headers.getString(it) }, json.optLong("size"),
-                json.text("filename"), json.text("binge"), json.optJSONObject("torrent")?.let(TorrentSource::from))
+                json.text("filename"), json.text("binge"))
         }
     }
 }

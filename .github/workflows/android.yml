@@ -4,7 +4,6 @@ name: Android
 on:
   pull_request:
   push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -22,3 +21,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PdebugKey
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alder-no-p2p-no-auto-updates-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

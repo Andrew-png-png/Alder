@@ -41,10 +41,7 @@ object StreamsResolver {
         prefer: (Stream) -> Int
     ): List<Stream> {
         val displayHeight = if (displayOverride > 0) displayOverride else tv.height
-        // P2P after every direct or debrid source: peers start slower and can't be checked first.
-        // A P2P source its add-on says nobody shares (👤 0) can't start: after every other.
-        return streams.sortedWith(compareBy<Stream> { it.torrent != null }
-            .thenBy { it.torrent != null && it.seeders == 0 }
+        return streams.sortedWith(compareBy<Stream> { 0 }
             .thenByDescending { if (lower) it.height else 0 }
             .thenByDescending { file != null && it.filename == file }
             .thenByDescending { binge != null && it.bingeGroup == binge }
@@ -208,7 +205,7 @@ object StreamsResolver {
                 executor.execute {
                     if (canceled) return@execute
                     val streamsResult = runCatching {
-                        addon.streams(type, videoId, allowTorrents = languages.isNotEmpty() && supportsTorrentPlayback)
+                        addon.streams(type, videoId)
                     }
                     mainHandler.post {
                         if (canceled) return@post
