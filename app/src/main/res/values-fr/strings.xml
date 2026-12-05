@@ -50,8 +50,6 @@
     <string name="nav_profile">Profil</string>
     <string name="nav_search">Rechercher</string>
 
-<string name="action_later">Plus tard</string>
-    <string name="action_install">Installer</string>
 <string name="menu_switch_profile">Changer de profil</string>
     <string name="menu_settings">Paramètres</string>
     <string name="action_play">Lecture</string>
