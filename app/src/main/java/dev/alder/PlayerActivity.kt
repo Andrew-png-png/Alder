@@ -380,13 +380,9 @@ class PlayerActivity : Screen() {
     private var paused = false
     private var stopped = false // Alder is behind another app: a late load must not start the sound
     private var pendingForegroundAction: (() -> Unit)? = null
-    // The current source's link (Stream.open), the source it belongs to, and the one still opening (a torrent's engine).
+    // The current direct HTTP(S) source.
     private var opened: Opened? = null
-    private var openedFor: PlaybackSource? = null
-    private var opening: PlaybackSource? = null
-    private val openLock = Any()
-    @Volatile private var destroyed = false
-    private val inFlightOpened = mutableListOf<Opened>()
+    private var openedFor: PlaybackSource? = null()
     private var startWait = START_WAIT
     // Stremio's resume point when it differs from the TV's copy; used once the picture shows and the file can seek.
     private var lateResume: Long? = null
@@ -1023,7 +1019,7 @@ class PlayerActivity : Screen() {
         val attempt = sources[at]
         val s = attempt.stream
         // The source's link first (Stream.open). A link is ready at once; a torrent's engine starts on another thread,
-        // then load runs again. A new source lets the last one go.
+        // Direct HTTP(S) links open immediately. A new source lets the last one go.
         if (openedFor !== attempt) {
             prepared = false
             if (player.playbackState != Player.STATE_IDLE) player.stop()
@@ -1036,12 +1032,9 @@ class PlayerActivity : Screen() {
                 .clearOverridesOfType(C.TRACK_TYPE_AUDIO)
                 .setPreferredAudioLanguage(attempt.language ?: wantAudio)
                 .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, attempt.language != null).build()
-            closeInFlightOpened()
-            if (opening !== attempt) opening = null
             opened?.close()
             opened = null
             openedFor = null
-            if (!s.opensAtOnce) return openSource(attempt, position, message, play)
             opened = s.open(this)
             openedFor = attempt
         }
@@ -1113,52 +1106,6 @@ class PlayerActivity : Screen() {
             main.postDelayed(tickTask, TICK)
             main.removeCallbacks(skipTask)
             main.post(skipTask)
-        }
-    }
-
-    /** Opens [s] off the main thread (a torrent finds peers and its file), then plays it; a failure moves on. */
-    private fun openSource(attempt: PlaybackSource, position: Long, message: String?, play: Boolean) {
-        val s = attempt.stream
-        main.removeCallbacks(startTimeout)
-        showLoading(message ?: getString(R.string.player_starting, s.label))
-        if (opening === attempt) return
-        opening = attempt
-        val episode = if (isTrailer || type == "movie" || isLiveType(type)) null else {
-            meta?.videos?.firstOrNull { it.id == videoId && it.season >= 0 && it.episode > 0 }
-                ?.let { it.season to it.episode }
-                ?: episodeNumbers(videoId)
-                ?: intent.getStringExtra("episode")?.substringBefore("  ·  ")?.let(::parseEpisodeLabel)
-        }
-        val stale = { destroyed || isFinishing || isDestroyed || currentSource !== attempt }
-        background({
-            val o = s.open(applicationContext, episode, stale)
-            synchronized(openLock) {
-                if (closeStaleOpen(o, stale())) null
-                else o.also { inFlightOpened += it }
-            }
-        }) { r ->
-            if (opening === attempt) opening = null
-            val o = r.getOrNull()
-            if (o != null) synchronized(openLock) { inFlightOpened.remove(o) }
-            if (closeStaleOpen(o, stale())) return@background
-            if (o == null) {
-                android.util.Log.w("Alder", "source ${at + 1}/${sources.size} didn't open", r.exceptionOrNull())
-                startAt = position
-                started = false
-                val failure = r.exceptionOrNull()?.let(::failureOf) ?: Failure.OTHER
-                if (paused || stopped) {
-                    pendingForegroundAction = { next(failure) }
-                    return@background
-                }
-                return@background next(failure)
-            }
-            opened = o
-            openedFor = attempt
-            if (paused || stopped) {
-                pendingForegroundAction = { load(position, message, play) }
-                return@background
-            }
-            load(position, message, play)
         }
     }
 
@@ -3521,18 +3468,9 @@ class PlayerActivity : Screen() {
         player.pause()
     }
 
-    private fun closeInFlightOpened(markDestroyed: Boolean = false) {
-        val leftover = synchronized(openLock) {
-            if (markDestroyed) destroyed = true
-            inFlightOpened.toList().also { inFlightOpened.clear() }
-        }
-        leftover.forEach { it.close() }
-    }
-
     override fun onDestroy() {
         resolvingStreams?.cancel()
         resolvingStreams = null
-        closeInFlightOpened(markDestroyed = true)
         main.removeCallbacks(startTimeout)
         opened?.close()
         opened = null
