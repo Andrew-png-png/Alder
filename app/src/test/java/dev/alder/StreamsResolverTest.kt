@@ -55,7 +55,7 @@ class StreamsResolverTest {
             readyStreams(answers, allowGaps = true),
             tv, 0, hindi.filename, null, false, { 0 }
         )
-        val polishAttempts = (listOf(polish) + morePolish + polishBackup).map { PlaybackSource(it, "pl") }
+        val polishAttempts = (listOf(polish, polishBackup) + morePolish).map { PlaybackSource(it, "pl") }
         val englishAttempts = listOf(PlaybackSource(unknown, "en"), PlaybackSource(english, "en"))
 
         assertEquals(polishAttempts, StreamsResolver.playbackQueue(ranked, StreamsResolver.languageOrder("pl", "")))
