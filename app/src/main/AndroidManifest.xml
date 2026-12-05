@@ -3,6 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Continue Watching on the Google TV home (WatchNext.kt) -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
@@ -11,7 +12,6 @@
 
     <queries>
         <intent><action android:name="android.speech.action.RECOGNIZE_SPEECH" /></intent>
-        <!-- Settings › Video player lists the video apps on this TV (Android 11+ hides other apps without this). -->
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="https" android:mimeType="video/*" />
@@ -30,11 +30,6 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:usesCleartextTraffic="true"
         android:enableOnBackInvokedCallback="false">
-        <!-- Plain http:// as Stremio allows it: self-hosted add-ons (http://192.168.…:7000), debrid proxies and IPTV
-             links. Android 9+ blocks it otherwise, and every such add-on and stream failed. -->
-        <!-- Back as a key press on Android 16 too: the player and its panels read KEYCODE_BACK, which Android 16 stops
-             sending to apps that target it, so Back left the player with the controls or a panel up. -->
-
         <activity
             android:name=".ProfilesActivity"
             android:exported="true"
@@ -50,13 +45,12 @@
         <activity android:name=".SettingsActivity" android:screenOrientation="landscape" />
         <activity android:name=".AddonsActivity" android:screenOrientation="landscape" />
         <activity android:name=".DetailsActivity" android:screenOrientation="landscape" />
-        <!-- See-through so the player under it (Change stream) is only paused, not stopped: a stopped player loses its
-             picture until Play. No fixed orientation: Android 8.0 refuses one on a see-through screen. -->
         <activity android:name=".StreamsActivity" android:theme="@style/Alder.Over" />
         <activity
             android:name=".PlayerActivity"
             android:theme="@style/Alder.Player"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
+        <receiver android:name=".Updates$Status" android:exported="false" />
     </application>
 </manifest>
