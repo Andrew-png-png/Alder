@@ -3,8 +3,12 @@ name: Android
 # Builds the app and runs the unit tests on every pull request, so a change that breaks either is seen before merge.
 on:
   pull_request:
-  push:
   workflow_dispatch:
+
+# Push and PR events were launching duplicate builds. Keep one current PR build and cancel stale runs.
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
