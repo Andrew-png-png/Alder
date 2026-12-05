@@ -1,6 +1,6 @@
 name: Android
 
-# Builds the app and runs the unit tests on every pull request, so a change that breaks either is seen before merge.
+# Builds and tests every pull request. Builds on main use the permanent release key.
 on:
   pull_request:
   push:
@@ -26,10 +26,28 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
-      - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PdebugKey
+      - name: Run unit tests and lint
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug
+
+      # Forked pull requests do not receive repository secrets, so use the debug key for their CI APK.
+      - name: Build pull-request APK (debug signed)
+        if: github.event_name == 'pull_request'
+        run: ./gradlew --no-daemon assembleRelease -PdebugKey
+
+      # Only trusted runs on this repository (main pushes/manual runs) receive the permanent signing key.
+      - name: Build release APK (permanently signed)
+        if: github.event_name != 'pull_request'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alder-release-key.jks"
+          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/alder-release-key.jks" ./gradlew --no-daemon assembleRelease
       - uses: actions/upload-artifact@v4
         with:
-          name: alder-no-p2p-no-auto-updates-apk
+          name: alder-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
