@@ -50,8 +50,6 @@
     <string name="nav_profile">الملف الشخصي</string>
     <string name="nav_search">بحث</string>
 
-<string name="action_later">لاحقًا</string>
-    <string name="action_install">تثبيت</string>
 <string name="menu_switch_profile">تبديل الملف الشخصي</string>
     <string name="menu_settings">الإعدادات</string>
     <string name="action_play">تشغيل</string>
