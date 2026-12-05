@@ -18,7 +18,7 @@ internal object Updates {
 
     fun mine(c: Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName.orEmpty()
 
-    private fun installedCode(c: Context): Long {
+    fun installedCode(c: Context): Long {
         val info = c.packageManager.getPackageInfo(c.packageName, 0)
         return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
     }
@@ -40,7 +40,6 @@ internal object Updates {
             ?: return null
         Release(tag.removePrefix("v"), apk, buildCode)
     }.onFailure { android.util.Log.w("Alder", "update check failed: $it") }.getOrNull()
-        ?.takeIf { it.buildCode > installedCode(c) }
 
     fun canInstall(c: Context): Boolean =
         if (Build.VERSION.SDK_INT >= 26) c.packageManager.canRequestPackageInstalls()
