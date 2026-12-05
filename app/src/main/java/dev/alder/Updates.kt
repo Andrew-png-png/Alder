@@ -20,7 +20,9 @@ internal object Updates {
 
     fun installedCode(c: Context): Long {
         val info = c.packageManager.getPackageInfo(c.packageName, 0)
-        return if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        if (Build.VERSION.SDK_INT >= 28) return info.longVersionCode
+        @Suppress("DEPRECATION")
+        return info.versionCode.toLong()
     }
 
     /** Latest release or null. Run off the main thread. */
