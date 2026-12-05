@@ -250,7 +250,6 @@ class MainActivity : Screen() {
     private lateinit var scroller: ScrollView
     private lateinit var content: LinearLayout
     private lateinit var header: FrameLayout
-    private var updateDot: View? = null
     private lateinit var genreStrip: HorizontalScrollView
     private val genreChips = mutableMapOf<String?, TextView>()
     private val listFilterChips = mutableMapOf<ListFilter, TextView>()
@@ -691,7 +690,6 @@ class MainActivity : Screen() {
         val key = profile.authKey
         background({ syncWatchProgress(key) }) {}
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
-        updateDot?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
         if (mode == Mode.BROWSE) heroItem?.let(::showHero)
         // Back from Settings: badges follow the rule picked there.
@@ -700,13 +698,6 @@ class MainActivity : Screen() {
             val count = newEpisodeCount(item.id, metas[item.id])
             if (count != item.newEpisodeCount) { item.newEpisodeCount = count; card.setNewEpisodes(count) }
         } }
-        if (Updates.due(this)) background({ Updates.latest(applicationContext) }) { r ->
-            val release = r.getOrNull()?.takeIf { newerVersion(it.version, Updates.mine(this)) } ?: return@background
-            updateDot?.visibility = View.VISIBLE
-            if (Updates.offerOnce(this, release.version)) choose(getString(R.string.updates_ready, release.version),
-                listOf(getString(R.string.action_later), getString(R.string.action_install)),
-                getString(R.string.updates_ready_desc)) { if (it == 1) installUpdate(release) }
-        }
     }
 
     private var resolvingStreams: Cancellable? = null
@@ -870,9 +861,8 @@ class MainActivity : Screen() {
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
-            visibility = if (Updates.hasUpdate(this@MainActivity)) View.VISIBLE else View.GONE
+            visibility = View.GONE
         }
-        updateDot = dot
         val avatarBox = FrameLayout(this).apply {
             clipChildren = false
             clipToPadding = false
@@ -995,19 +985,8 @@ class MainActivity : Screen() {
     private val switchPage = Runnable { if (pending != page && navItems[pending]?.isFocused == true) { jump = false; showPage(pending) } }
 
     private fun profileMenu() {
-        val update = Updates.available(this)
-        val usual = listOf(getString(R.string.menu_switch_profile), getString(R.string.menu_settings))
-        val options = if (update != null) listOf(getString(R.string.menu_install_update, update.version)) + usual else usual
-        choose(profile.name, options) { i ->
-            if (update != null) {
-                when (i) {
-                    0 -> installUpdate(update)
-                    1 -> switchProfile()
-                    2 -> startActivity(Intent(this, SettingsActivity::class.java))
-                }
-            } else {
-                if (i == 0) switchProfile() else startActivity(Intent(this, SettingsActivity::class.java))
-            }
+        choose(profile.name, listOf(getString(R.string.menu_switch_profile), getString(R.string.menu_settings))) { i ->
+            if (i == 0) switchProfile() else startActivity(Intent(this, SettingsActivity::class.java))
         }
     }
 
@@ -3140,7 +3119,7 @@ class MainActivity : Screen() {
             if (it == 0) sendReport()
         }
         val prefs = getSharedPreferences("app", MODE_PRIVATE)
-        val version = Updates.mine(this)
+        val version = AppVersion.name(this)
         val seen = prefs.getString("seenVersion", null)
         if (seen == version) return
         prefs.edit().putString("seenVersion", version).apply()

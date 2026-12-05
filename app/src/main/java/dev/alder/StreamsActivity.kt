@@ -275,7 +275,7 @@ class StreamsActivity : Screen() {
             }
 
             addons.forEachIndexed { i, addon ->
-                background({ addon.streams(type, videoId, allowTorrents = supportsTorrentPlayback) }) { streams ->
+                background({ addon.streams(type, videoId) }) { streams ->
                     streams.exceptionOrNull()?.let { e ->
                         failures[i] = e
                         android.util.Log.w("Alder", "streams from ${addon.name} failed", e)
@@ -441,8 +441,8 @@ class StreamsActivity : Screen() {
             maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (best) 190 else 215)
         }, wrap().apply { marginEnd = dp(6) })
         // The debrid service first ("RD ⚡": cached on Real-Debrid, starts at once), then the release's own tags.
-        val sourceTag = if (s.torrent != null) getString(R.string.streams_tag_p2p) else s.debrid?.tag
-        // Release and audio are in the summary already; seeders follow P2P, as they say whether it will start.
+        val sourceTag = s.debrid?.tag
+        // Release and audio are in the summary already.
         val shared = listOf("BluRay", "WEB", "Atmos", "TrueHD", "DTS-HD")
         val spoken = spokenTag(s)
         (listOfNotNull(sourceTag, spoken) + s.tags.filter { it !in shared }.take((if (best) 1 else 2) - (if (spoken != null) 1 else 0))).forEach { tag ->
@@ -459,9 +459,6 @@ class StreamsActivity : Screen() {
                 }
                 setPadding(dp(4), dp(1), dp(4), dp(1))
             }, wrap().apply { marginEnd = dp(5) })
-        }
-        if (s.torrent != null) s.seeders?.let { n ->
-            detail.addView(text("👤 $n", SMALL, bold = true, color = TEXT_2).onArt(), wrap().apply { marginEnd = dp(6) })
         }
         val provider = s.title.lineSequence().firstOrNull().orEmpty().substringBefore('(')
             .replace(Regex("^\\[[^]]+]\\s*"), "").trim().takeIf { it.isNotBlank() && !it.matches(Regex("\\d+p")) } ?: addon

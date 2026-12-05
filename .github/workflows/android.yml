@@ -7,6 +7,11 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# Push and PR events were launching duplicate builds. Keep one current PR build and cancel stale runs.
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -22,3 +27,9 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
       - run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease -PdebugKey
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alder-no-p2p-no-auto-updates-apk
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

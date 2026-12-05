@@ -14,13 +14,11 @@
     <string name="key_exit">Sair</string>
 
     <!-- Updates -->
-    <string name="updates_allow_title">Permita que o Alder instale atualizações</string>
-    <string name="updates_allow_steps">No Fire TV: Configurações › Meu Fire TV › Opções do desenvolvedor › Instalar apps desconhecidos e ative o Alder. No Google TV: Configurações › Apps › Segurança e restrições › Fontes desconhecidas e ative o Alder. Depois selecione Instalar de novo.</string>
-    <string name="updates_downloading">Baixando o Alder %1$s… O Alder fecha para atualizar. Abra-o de novo depois.</string>
-    <string name="updates_download_failed">Não foi possível baixar a atualização</string>
-    <string name="updates_download_failed_desc">Verifique a conexão da TV e tente de novo em Configurações › Sobre.</string>
 
-    <!-- What's new -->
+
+
+
+<!-- What's new -->
     <string name="whats_new">Novidades</string>
     <string name="whats_new_no_notes">Não há notas para a versão %1$s.</string>
     <string name="whats_new_version">Versão %1$s</string>
@@ -51,12 +49,8 @@
     <string name="tab_my_list">My Alder</string>
     <string name="nav_profile">Perfil</string>
     <string name="nav_search">Buscar</string>
-    <string name="updates_ready">O Alder %1$s está pronto</string>
-    <string name="updates_ready_desc">Instalar agora? Leva um minuto, e seus perfis e configurações continuam.</string>
-    <string name="action_later">Mais tarde</string>
-    <string name="action_install">Instalar</string>
-    <string name="menu_install_update">Instalar atualização (%1$s)</string>
-    <string name="menu_switch_profile">Trocar de perfil</string>
+
+<string name="menu_switch_profile">Trocar de perfil</string>
     <string name="menu_settings">Configurações</string>
     <string name="action_play">Assistir</string>
     <string name="action_resume">Continuar</string>
@@ -345,13 +339,12 @@
     <string name="about_hint">O Alder é uma interface de TV para sua conta do Stremio.</string>
     <string name="about_desc">Uma interface de TV para sua conta do Stremio.</string>
     <string name="whats_new_hint">As mudanças da versão instalada nesta TV.</string>
-    <string name="updates">Atualizações</string>
-    <string name="updates_checking">Verificando…</string>
-    <string name="updates_hint">Novas versões vêm das publicações do Alder no GitHub.</string>
-    <string name="updates_install">Instalar %1$s  ›</string>
-    <string name="updates_check_failed">Não foi possível verificar · Tentar de novo  ›</string>
-    <string name="updates_up_to_date">Em dia</string>
-    <string name="report_send">Enviar relatório</string>
+
+
+
+
+
+<string name="report_send">Enviar relatório</string>
     <string name="report_no">Não</string>
     <string name="report_send_hint">Envia a última falha, os tipos de erros recentes e os resultados das novas tentativas, a versão do Alder e o modelo da TV. Não inclui dados da conta.</string>
     <string name="report_crashed_title">O Alder parou da última vez</string>

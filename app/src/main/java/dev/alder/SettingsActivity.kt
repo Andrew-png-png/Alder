@@ -440,7 +440,6 @@ class SettingsActivity : Screen() {
 
     override fun onResume() {
         super.onResume()
-        groupBadges[Group.ABOUT]?.visibility = if (Updates.hasUpdate(this)) View.VISIBLE else View.GONE
         if (::profileName.isInitialized) {
             val name = Profiles.active(this)?.name
             profileName.text = name?.let { getString(R.string.settings_profile_name, it) } ?: ""
@@ -486,7 +485,7 @@ class SettingsActivity : Screen() {
         val label = text(group.words, BODY, bold = true, color = TEXT_2)
         val badge = View(this).apply {
             background = rounded(TUNGSTEN, 3)
-            visibility = if (group == Group.ABOUT && Updates.hasUpdate(this@SettingsActivity)) View.VISIBLE else View.GONE
+            visibility = View.GONE
         }
         val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -644,27 +643,13 @@ class SettingsActivity : Screen() {
                 detailRows.addView(brand(SERIF_TITLE), LinearLayout.LayoutParams(-2, -2).apply {
                     marginStart = dp(12); bottomMargin = dp(14)
                 })
-                actionRow("Alder", getString(R.string.version, Updates.mine(this)), getString(R.string.about_hint)) {
+                actionRow("Alder", getString(R.string.version, AppVersion.name(this)), getString(R.string.about_hint)) {
                     choose("Alder", listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
                 }
-                actionRow(getString(R.string.whats_new), getString(R.string.version, Updates.mine(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                actionRow(getString(R.string.whats_new), getString(R.string.version, AppVersion.name(this)), getString(R.string.whats_new_hint)) { whatsNew() }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }
-                }
-                var found: Updates.Release? = null
-                val value = actionRow(getString(R.string.updates), getString(R.string.updates_checking), getString(R.string.updates_hint)) {
-                    found?.let(::installUpdate) ?: showGroup(Group.ABOUT)
-                }
-                background({ Updates.latest(applicationContext) }) { r ->
-                    val release = r.getOrNull()
-                    found = release?.takeIf { newerVersion(it.version, Updates.mine(this)) }
-                    groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
-                    value.text = when {
-                        found != null -> getString(R.string.updates_install, found!!.version)
-                        release == null -> getString(R.string.updates_check_failed)
-                        else -> getString(R.string.updates_up_to_date)
-                    }
                 }
             }
         }

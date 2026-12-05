@@ -2,12 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Alder only loads the torrent engine on API 24 and later. -->
-    <uses-sdk tools:overrideLibrary="com.nuvio.engine" />
-
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Updates itself from the GitHub releases (Updates.kt) -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Continue Watching on the Google TV home (WatchNext.kt) -->
     <uses-permission android:name="com.android.providers.tv.permission.WRITE_EPG_DATA" />
 
@@ -63,6 +58,5 @@
             android:theme="@style/Alder.Player"
             android:screenOrientation="landscape"
             android:configChanges="keyboard|keyboardHidden|navigation|screenSize|smallestScreenSize|screenLayout" />
-        <receiver android:name=".Updates$Status" android:exported="false" />
     </application>
 </manifest>

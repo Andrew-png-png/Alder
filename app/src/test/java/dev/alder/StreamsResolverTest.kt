@@ -44,10 +44,7 @@ class StreamsResolverTest {
         val hindi = stream("Movie 1080p Hindi", filename = "last-played.mkv")
         val unknown = stream("Movie 1080p MULTI")
         val polish = stream("Movie 1080p Polish")
-        val polishBackup = requireNotNull(Stream.from(JSONObject()
-            .put("name", "Movie 1080p")
-            .put("infoHash", "1234567890abcdef1234567890abcdef12345678")
-            .put("behaviorHints", JSONObject().put("filename", "Movie.POL.mkv")), allowTorrents = true))
+        val polishBackup = stream("Movie 1080p Polish backup", filename = "Movie.POL.mkv")
         val morePolish = listOf(stream("Another Polish release"), stream("Fourth Polish release"))
         val french = stream("Movie 1080p French")
         val english = stream("Movie 1080p English")
@@ -58,7 +55,7 @@ class StreamsResolverTest {
             readyStreams(answers, allowGaps = true),
             tv, 0, hindi.filename, null, false, { 0 }
         )
-        val polishAttempts = (listOf(polish) + morePolish + polishBackup).map { PlaybackSource(it, "pl") }
+        val polishAttempts = (listOf(polish, polishBackup) + morePolish).map { PlaybackSource(it, "pl") }
         val englishAttempts = listOf(PlaybackSource(unknown, "en"), PlaybackSource(english, "en"))
 
         assertEquals(polishAttempts, StreamsResolver.playbackQueue(ranked, StreamsResolver.languageOrder("pl", "")))
