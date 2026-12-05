@@ -382,7 +382,7 @@ class PlayerActivity : Screen() {
     private var pendingForegroundAction: (() -> Unit)? = null
     // The current direct HTTP(S) source.
     private var opened: Opened? = null
-    private var openedFor: PlaybackSource? = null()
+    private var openedFor: PlaybackSource? = null
     private var startWait = START_WAIT
     // Stremio's resume point when it differs from the TV's copy; used once the picture shows and the file can seek.
     private var lateResume: Long? = null
