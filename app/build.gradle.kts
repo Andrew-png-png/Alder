@@ -13,7 +13,8 @@ android {
         applicationId = "dev.alder.nop2p"
         minSdk = 23
         targetSdk = 36
-        versionCode = 8
+        // CI supplies a monotonically increasing GitHub Actions run number for upgrade-safe APKs.
+        versionCode = providers.gradleProperty("appVersionCode").orNull?.toInt() ?: 8
         versionName = "1.4-nop2p"
         // TVs are ARM; the x86 builds of ffmpeg's native code would only add size.
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }

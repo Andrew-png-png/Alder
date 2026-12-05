@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   test:
@@ -32,7 +32,7 @@ jobs:
       # Forked pull requests do not receive repository secrets, so use the debug key for their CI APK.
       - name: Build pull-request APK (debug signed)
         if: github.event_name == 'pull_request'
-        run: ./gradlew --no-daemon assembleRelease -PdebugKey
+        run: ./gradlew --no-daemon assembleRelease -PdebugKey -PappVersionCode=${{ github.run_number }}
 
       # Only trusted runs on this repository (main pushes/manual runs) receive the permanent signing key.
       - name: Build release APK (permanently signed)
@@ -44,10 +44,25 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alder-release-key.jks"
-          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/alder-release-key.jks" ./gradlew --no-daemon assembleRelease
+          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/alder-release-key.jks" ./gradlew --no-daemon assembleRelease -PappVersionCode=${{ github.run_number }}
       - uses: actions/upload-artifact@v4
         with:
           name: alder-release-apk
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      # Publish every successful main build as a versioned GitHub Release.
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.4-nop2p-build-${{ github.run_number }}
+          name: Alder 1.4-nop2p (build ${{ github.run_number }})
+          body: |
+            Automated build from commit ${{ github.sha }}.
+
+            Install the APK asset below on your Android TV. Future builds will be published here automatically.
+          files: app/build/outputs/apk/release/*.apk
+          generate_release_notes: true
+          make_latest: true
