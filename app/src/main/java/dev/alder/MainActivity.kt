@@ -272,8 +272,11 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var library: List<JSONObject> = emptyList()
-    // ponytail: row answers this session, including their catalogs; unbounded, but a few hundred titles per page.
+    // Catalog answers and add-on manifests stay in memory for this activity, so revisiting a tab can rebuild from
+    // local data immediately while the background refresh checks for changes.
     private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
+    @Volatile private var cachedAddons: List<Addon>? = null
+    private val pageHeroes = mutableMapOf<Page, Item>()
     private var genre: String? = null
     private var jumpTo: String? = null // a chip's row that wasn't made yet when OK was pressed
     private var listFilter = ListFilter.ALL
@@ -636,7 +639,9 @@ class MainActivity : Screen() {
             .filter { !it.optBoolean("removed") && !isLiveType(it.optString("type")) }
             .sortedByDescending { it.optString("_ctime") }.take(LIST_COLUMNS * 3)
             .forEach { it.text("poster")?.let { url -> Images.prefetch(url, (libraryPosterWidth() * CARD_GROW).toInt()) } }
-        val catalogs = Stremio.savedAddons(profile.authKey).orEmpty().flatMap { it.catalogs }
+        val addons = Stremio.savedAddons(profile.authKey).orEmpty()
+        cachedAddons = addons
+        val catalogs = addons.flatMap { it.catalogs }
         for (p in listOf(Page.SHOWS, Page.MOVIES)) {
             val shelves = catalogs.mapNotNull { c -> shelf(c)?.takeIf { it.page == p }?.let { c to it } }.sortedBy { it.second.rank }
             sections(p, shelves).forEachIndexed { i, (title, sources, picked) ->
@@ -1027,7 +1032,8 @@ class MainActivity : Screen() {
         val (url, look) = backdropOf(item) ?: run { if (settledBrowse) resetArt(); return }
         if (url == art.tag) return run { ready?.invoke() }
         val cached = Images.cached(url, artW, look)
-        if (settledBrowse && !cached) resetArt()
+        // Do not clear the current picture while an uncached hero is loading. artBack keeps the last
+        // complete frame underneath the incoming image, avoiding a black flash during tab changes.
         artTask = Runnable {
             art.animate().cancel()
             // Racing along a row cancels fades midway: only a picture that's mostly in replaces the one behind,
@@ -1262,6 +1268,7 @@ class MainActivity : Screen() {
     private fun showHero(item: Item) {
         val changed = heroItem !== item
         heroItem = item
+        pageHeroes[page] = item
         if (page.isGrid) {
             // The year sits in the facts line below the title, with the genre, seasons and ratings.
             showHeroTitle(item, item.name, null)
@@ -1504,7 +1511,9 @@ class MainActivity : Screen() {
     private fun showPage(p: Page) {
         val opened = android.os.SystemClock.uptimeMillis()
         cancelBrowseHero()
-        if (page.polishedRail || p.polishedRail || page.isGrid || p.isGrid) resetArt()
+        // Grid pages still reset their art because their layout has a separate shaded treatment. Between
+        // browse tabs, keep the old hero visible until the new page has artwork ready.
+        if (page.isGrid || p.isGrid) resetArt()
         dimHome(false)
         if (p != page) {
             genre = null // a genre belongs to the page it was picked on
@@ -1575,9 +1584,11 @@ class MainActivity : Screen() {
         lastHiddenRows = Settings.hiddenRows(this)
         if (p == Page.HOME) { lastFeaturedHome = Settings.featuredHome(this); cinema = emptyList() } // other pages keep Home's, so the screensaver works there too
         focusedSomething = false
-        // The last page's title goes with it; an empty page (no library yet, no catalogs) shows none.
+        // Restore this tab's last hero immediately; a first visit will fill it from the first focused row.
+        val rememberedHero = pageHeroes[p]
         heroItem = null
-        browseInfo.exit(FOCUS_MS).alpha(0f).start()
+        if (rememberedHero != null) showHero(rememberedHero)
+        else browseInfo.exit(FOCUS_MS).alpha(0f).start()
         scroller.scrollTo(0, 0)
         mode = Mode.BROWSE
         main.removeCallbacks(advance)
@@ -1723,6 +1734,7 @@ class MainActivity : Screen() {
         }
         fun build(addons: List<Addon>) {
             if (g != generation) return
+            cachedAddons = addons
             showLiveTab(addons)
             val ids = addons.map { it.id to it.transportUrl }
             if (builtFrom == ids) return
@@ -2008,6 +2020,9 @@ class MainActivity : Screen() {
                 }
             }
         }
+        // Rebuild from this activity's last known manifests first. The answers map above supplies cached
+        // catalog rows, so returning to Shows/Movies does not wait for a disk read before showing content.
+        cachedAddons?.let(::build)
         background({ Stremio.savedAddons(key) }, cacheReads) { r -> if (builtFrom == null) r.getOrNull()?.let(::build) }
         var addonRequest = 0
         fun checkAddons() {
