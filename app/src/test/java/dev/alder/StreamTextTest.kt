@@ -7,7 +7,7 @@ import org.junit.Test
 class StreamTextTest {
     @Test fun p2pSourcesAreRejectedAndDirectStreamMetadataStillParses() {
         val p2p = JSONObject().put("name", "Torrentio 4k").put("infoHash", "65fc916711647cfe3a5ab0e3718f776414a5914f")
-        assertNull(Stream.from(p2p, allowTorrents = true))
+        assertNull(Stream.from(p2p))
         assertNull(Stream.from(JSONObject().put("url", "magnet:?xt=urn:btih:abcdef")))
         assertNull(Stream.from(JSONObject().put("url", "https://example.org/file.torrent")))
         val direct = JSONObject().put("url", "https://example.org/video.mkv")
