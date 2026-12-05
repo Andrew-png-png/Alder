@@ -23,16 +23,28 @@ android {
     // (a fresh clone) release builds fall back to the debug key, so anyone can still build and sideload.
     val keys = rootProject.file("keystore.properties").takeIf { it.exists() }
         ?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
+    // CI can provide the same signing values through environment variables; local builds
+    // can continue using the ignored keystore.properties file.
+    val releaseStoreFile = System.getenv("ANDROID_KEYSTORE_FILE")?.let(::file)
+        ?: keys?.getProperty("storeFile")?.let(::file)
+    val releaseStorePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+        ?: keys?.getProperty("storePassword")
+    val releaseKeyAlias = System.getenv("ANDROID_KEY_ALIAS")
+        ?: keys?.getProperty("keyAlias")
+    val releaseKeyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+        ?: keys?.getProperty("keyPassword")
+    val hasReleaseKey = releaseStoreFile != null && releaseStorePassword != null &&
+        releaseKeyAlias != null && releaseKeyPassword != null
     signingConfigs {
         getByName("debug") {
             enableV1Signing = true
             enableV2Signing = true
         }
-        if (keys != null) create("release") {
-            storeFile = file(keys.getProperty("storeFile"))
-            storePassword = keys.getProperty("storePassword")
-            keyAlias = keys.getProperty("keyAlias")
-            keyPassword = keys.getProperty("keyPassword")
+        if (hasReleaseKey) create("release") {
+            storeFile = releaseStoreFile
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
             enableV1Signing = true
             enableV2Signing = true
         }
@@ -49,7 +61,7 @@ android {
             signingConfig = signingConfigs.findByName("release")?.takeUnless { project.hasProperty("debugKey") }
                 ?: signingConfigs.getByName("debug").also {
                     // A release with the debug key can't update the published app: say so, so it isn't published by mistake.
-                    if (keys == null) logger.warn("keystore.properties not found: release builds use the debug key")
+                    if (!hasReleaseKey) logger.warn("Release signing key not configured: release builds use the debug key")
                 }
         }
     }
