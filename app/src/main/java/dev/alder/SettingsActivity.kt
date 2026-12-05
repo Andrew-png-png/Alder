@@ -651,6 +651,37 @@ class SettingsActivity : Screen() {
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }
                 }
+                var found: Updates.Release? = null
+                val updateValue = actionRow(getString(R.string.updates), getString(R.string.updates_checking),
+                    getString(R.string.updates_hint)) {
+                    val release = found
+                    if (release == null) return@actionRow
+                    if (!Updates.canInstall(this)) {
+                        if (Updates.askToInstall(this)) {
+                            android.widget.Toast.makeText(this, getString(R.string.updates_allow_again), android.widget.Toast.LENGTH_LONG).show()
+                        } else {
+                            choose(getString(R.string.updates_allow_title), listOf(getString(R.string.action_ok)),
+                                getString(R.string.updates_allow_steps)) {}
+                        }
+                        return@actionRow
+                    }
+                    android.widget.Toast.makeText(this, getString(R.string.updates_downloading, release.version),
+                        android.widget.Toast.LENGTH_LONG).show()
+                    background({ Updates.install(applicationContext, release) }) { result ->
+                        if (result.isFailure) choose(getString(R.string.updates_download_failed),
+                            listOf(getString(R.string.action_ok)), getString(R.string.updates_download_failed_desc)) {}
+                    }
+                }
+                background({ Updates.latest(applicationContext) }) { result ->
+                    val release = result.getOrNull()
+                    found = release?.takeIf { it.buildCode > Updates.installedCode(this) }
+                    groupBadges[Group.ABOUT]?.visibility = if (found != null) View.VISIBLE else View.GONE
+                    updateValue.text = when {
+                        result.isFailure -> getString(R.string.updates_check_failed)
+                        found != null -> getString(R.string.updates_install, found!!.version)
+                        else -> getString(R.string.updates_up_to_date)
+                    }
+                }
             }
         }
     }
