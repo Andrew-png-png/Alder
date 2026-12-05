@@ -1587,10 +1587,16 @@ class MainActivity : Screen() {
         // Restore this tab's last hero immediately; a first visit will fill it from the first focused row.
         val rememberedHero = pageHeroes[p]
         heroItem = null
-        if (rememberedHero != null) showHero(rememberedHero)
-        else browseInfo.exit(FOCUS_MS).alpha(0f).start()
+        if (rememberedHero == null) browseInfo.exit(FOCUS_MS).alpha(0f).start()
         scroller.scrollTo(0, 0)
         mode = Mode.BROWSE
+        rememberedHero?.let { item ->
+            if (p.polishedRail) {
+                heroItem = item
+                showCaption(item)
+                renderHero(item)
+            } else showHero(item)
+        }
         main.removeCallbacks(advance)
         scroller.visibility = View.VISIBLE
         scroller.translationY = 0f
