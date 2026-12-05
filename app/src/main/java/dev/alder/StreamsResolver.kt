@@ -50,8 +50,7 @@ object StreamsResolver {
             .thenByDescending { it.fit(tv, displayHeight) }
             .thenByDescending(prefer)
             // Among equally preferred sources, the sharpest picture the TV can show, not the add-on's first.
-            .thenByDescending { if (it.height <= displayHeight) it.height else 0 }
-            .thenByDescending { if (it.torrent != null) it.seeders ?: 0 else 0 })
+            .thenByDescending { if (it.height <= displayHeight) it.height else 0 })
     }
 
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
