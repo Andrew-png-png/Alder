@@ -339,6 +339,19 @@
     <string name="clear_storage_desc">This removes saved profiles, settings and cached data from this TV. It does not cancel your Stremio account.</string>
     <string name="action_clear">Clear</string>
     <string name="version">Version %1$s</string>
+    <!-- Fork updates -->
+    <string name="updates">Check for updates</string>
+    <string name="updates_checking">Checking…</string>
+    <string name="updates_hint">Checks for signed updates from Andrew-png-png/Alder on GitHub.</string>
+    <string name="updates_install">Install %1$s  ›</string>
+    <string name="updates_check_failed">Couldn’t check · Try again  ›</string>
+    <string name="updates_up_to_date">Up to date</string>
+    <string name="updates_allow_title">Allow Alder to install updates</string>
+    <string name="updates_allow_steps">Enable “Install unknown apps” for Alder in your TV settings, then return to About and select Check for updates again.</string>
+    <string name="updates_allow_again">Allow Alder to install unknown apps, then select Check for updates again.</string>
+    <string name="updates_downloading">Downloading Alder %1$s…</string>
+    <string name="updates_download_failed">Couldn’t install the update</string>
+    <string name="updates_download_failed_desc">Check the TV’s connection and try again from Settings › About.</string>
     <string name="about_hint">Alder is a TV interface for your Stremio account.</string>
     <string name="about_desc">A TV interface for your Stremio account.</string>
     <string name="whats_new_hint">The changes in the version on this TV.</string>
