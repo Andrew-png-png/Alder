@@ -188,9 +188,10 @@ class Addon(val descriptor: JSONObject) {
         }
         val playable = all.mapNotNull { Stream.from(it) }
         return Streams(playable, all.count { item ->
-            val u = item.text("url").orEmpty()
-            u.startsWith("magnet:", true) || u.startsWith("torrent:", true) ||
-                u.substringBefore('?').substringBefore('#').endsWith(".torrent", true) || item.text("infoHash") != null || item.has("torrent")
+            val u = item.text("url")
+            if (u == null) item.text("infoHash") != null || item.has("torrent")
+            else u.startsWith("magnet:", true) || u.startsWith("torrent:", true) ||
+                u.substringBefore('?').substringBefore('#').endsWith(".torrent", true)
         }, all.count { it.text("url") == null && it.text("infoHash") == null && (it.text("externalUrl") ?: it.text("ytId")) != null })
     }
 
@@ -505,8 +506,7 @@ class Stream(
         @Suppress("UNUSED_PARAMETER")
         fun from(json: JSONObject, allowTorrents: Boolean = false): Stream? {
             val raw = json.text("url")
-            if (raw == null || json.text("infoHash") != null || json.has("torrent") ||
-                raw.startsWith("magnet:", true) || raw.startsWith("torrent:", true) ||
+            if (raw == null || raw.startsWith("magnet:", true) || raw.startsWith("torrent:", true) ||
                 raw.substringBefore('?').substringBefore('#').endsWith(".torrent", true)) return null
             val url = raw.takeIf { it.startsWith("https://", true) || it.startsWith("http://", true) } ?: return null
             val hints = json.optJSONObject("behaviorHints")
@@ -525,8 +525,15 @@ class Stream(
 
         /** Back from [toJson], for the player's list of sources to try. */
         fun read(json: JSONObject): Stream {
+            val raw = json.getString("url")
+            require(raw.startsWith("http://", true) || raw.startsWith("https://", true)) {
+                "Only direct HTTP(S) sources are supported in this build"
+            }
+            require(!raw.substringBefore('?').substringBefore('#').endsWith(".torrent", true)) {
+                "Torrent sources are disabled in this build"
+            }
             val headers = json.optJSONObject("headers") ?: JSONObject()
-            return Stream(json.optString("name"), json.optString("description"), json.getString("url"),
+            return Stream(json.optString("name"), json.optString("description"), raw,
                 headers.keys().asSequence().associateWith { headers.getString(it) }, json.optLong("size"),
                 json.text("filename"), json.text("binge"))
         }
