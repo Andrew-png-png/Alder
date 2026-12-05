@@ -1743,7 +1743,15 @@ class MainActivity : Screen() {
             val featuredHome = p == Page.HOME && Settings.featuredHome(this@MainActivity)
             // Each catalog on its page under a plain name, personal rows first; the sort keeps the addons' order within a rank.
             val shelves = addons.flatMap { it.catalogs }.mapNotNull { c ->
-                shelf(c)?.takeIf { it.page == p || (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2) }?.let { c to it }
+                val primaryBrowseSource = isPrimaryBrowseAddon(c)
+                val catalogShelf = shelf(c) ?: return@mapNotNull null
+                val homeCopy = p == Page.HOME && primaryBrowseSource && c.type in setOf("movie", "series")
+                catalogShelf.takeIf {
+                    it.page == p || homeCopy ||
+                        (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2)
+                }?.let { selected ->
+                    c to if (homeCopy) Shelf(Page.HOME, selected.title, selected.rank) else selected
+                }
             }.sortedBy { it.second.rank }
             val catalogs = shelves.map { it.first }
             if (catalogs.isEmpty()) {
@@ -2401,6 +2409,14 @@ class MainActivity : Screen() {
      * and events go to Live, one row per catalog under its own name; any other type (anime, video channels) gets a page
      * of its own, built like Shows.
      */
+    /** Watchly and AIOMetadata are the primary browse sources: their movie/show catalogs also appear on Home. */
+    private fun isPrimaryBrowseAddon(c: Addon.Catalog): Boolean {
+        val id = c.addon.id.lowercase()
+        val name = c.addon.name.lowercase()
+        return id.contains("watchly") || name.contains("watchly") ||
+            id.contains("aiometadata") || name.contains("aiometadata")
+    }
+
     private fun shelf(c: Addon.Catalog): Shelf? {
         val typePage = when {
             c.type == "movie" -> Page.MOVIES
@@ -2417,8 +2433,8 @@ class MainActivity : Screen() {
         )
         val lowerId = c.id.lowercase()
         return when {
-            c.addon.id.contains("watchly") && c.id.startsWith("watchly.item") -> Shelf(Page.HOME, homeRowName(c.name), 0)
-            c.addon.id.contains("watchly") && c.id == "watchly.rec" -> Shelf(typePage, "Top Picks for You", 0)
+            c.addon.id.contains("watchly", ignoreCase = true) && c.id == "watchly.rec" -> Shelf(typePage, "Top Picks for You", 0)
+            c.addon.id.contains("watchly", ignoreCase = true) && c.id.startsWith("watchly.item") -> Shelf(typePage, homeRowName(c.name), 0)
             c.addon.id.startsWith("trakt.addon") && c.id.startsWith("recommendations") -> Shelf(typePage, "Recommended for You", 1)
             c.addon.id.startsWith("trakt.addon") && c.id.startsWith("trending") -> Shelf(typePage, "Trending Now", 2)
             c.addon.id == "in.rdata.indiastreams" -> Shelf(typePage, india[c.id] ?: c.name, 2)
