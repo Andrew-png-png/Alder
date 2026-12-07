@@ -2,6 +2,7 @@ package dev.alder
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.BitmapDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
@@ -63,10 +64,18 @@ object Images {
             else { into.tag = null; into.setImageDrawable(null); failed?.invoke() }
             return
         }
-        into.tag = url
-        into.setImageDrawable(null)
         val key = key(url, widthPx, look)
-        cache(widthPx).get(key)?.let { into.setImageBitmap(it); done?.invoke(); return }
+        val cached = cache(widthPx).get(key)
+        val showing = (into.drawable as? BitmapDrawable)?.bitmap
+        if (into.tag == url && showing != null) {
+            // The same picture is already on screen (a page rebuilt, the remote moved back): keep it there instead of
+            // blanking the view first, and only swap it when a different size or look is waiting in memory.
+            if (showing === cached) { done?.invoke(); return }
+        } else {
+            into.tag = url
+            into.setImageDrawable(null)
+        }
+        cached?.let { into.setImageBitmap(it); done?.invoke(); return }
         (if (urgent) urgentPool else pool).execute {
             if (into.tag != url) return@execute // the view moved on (scrolled away, another title) while this waited
             val bitmap = bitmap(url, widthPx, look)
