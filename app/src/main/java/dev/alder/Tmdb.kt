@@ -155,13 +155,20 @@ object Tmdb {
         val found = foundJson.optJSONArray("results").objects()
         val media = query.media
         // ponytail: one external-ids request per title, 8 at a time, kept on disk for a month; ~20 small requests a page.
-        val ids = pool.invokeAll(found.map { t ->
+        fun idsFor(titles: List<JSONObject>): List<String?> = pool.invokeAll(titles.map { t ->
             java.util.concurrent.Callable {
                 runCatching {
                     answer("$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY", offline = false)?.text("imdb_id")
                 }.getOrNull()?.takeIf { it.startsWith("tt") }
             }
         }).map { runCatching { it.get() }.getOrNull() }
+        var ids = idsFor(found)
+        if (found.isNotEmpty() && ids.all { it == null }) {
+            // A TV's network can drop a burst of lookups together: one quiet retry, then say so instead of an empty page.
+            Thread.sleep(500)
+            ids = idsFor(found)
+            if (ids.all { it == null }) throw java.io.IOException("TMDB answered ${found.size} titles, none with an IMDb id")
+        }
         val titles = found.zip(ids).mapNotNull { (t, imdb) -> imdb?.let { discoverMeta(t, it, query.type == "movie", genreNames) } }
         return Page(titles, foundJson.optInt("total_results"), page >= foundJson.optInt("total_pages"))
     }
