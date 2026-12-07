@@ -56,8 +56,9 @@ internal object Crashes {
         c.getSharedPreferences("app", Context.MODE_PRIVATE).edit().putLong("crashSent", lastTime(c)).apply()
     }
 
-    // The crash worker (crash-worker/README.md). Empty hides Send report.
-    private const val ENDPOINT = "https://alder-crash.alder-tv.workers.dev/"
+    // This fork sends nothing: the original Alder project's worker is not used, and a crash stays on the TV. Deploy
+    // crash-worker/ under your own Cloudflare account and put its URL here to turn Send report back on.
+    private const val ENDPOINT = ""
 
     /** Version, build, Android and device: enough to repeat a report, and nothing about the viewer. */
     fun describe(c: Context): String {
