@@ -985,7 +985,8 @@ class PlayerActivity : Screen() {
             scaleType = ImageView.ScaleType.FIT_CENTER
             visibility = View.INVISIBLE
         }
-        val name = text(intent.getStringExtra("name").orEmpty(), SERIF_TITLE, serif = true).onArt().apply {
+        val name = text(intent.getStringExtra("name").orEmpty(), SERIF_TITLE).onArt().apply {
+            typeface = displayFont
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
@@ -1001,7 +1002,6 @@ class PlayerActivity : Screen() {
         val center = column(Gravity.CENTER_HORIZONTAL).apply {
             addView(logo, LinearLayout.LayoutParams(dp(300), dp(120)))
             addView(name, LinearLayout.LayoutParams(-2, -2))
-            addView(ring(), LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(18) })
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         }
         addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))

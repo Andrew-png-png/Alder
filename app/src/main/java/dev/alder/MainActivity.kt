@@ -1217,7 +1217,7 @@ class MainActivity : Screen() {
     // ---------- browse: the focused title, top left ----------
 
     private fun browseInfo(): View {
-        heroName = text("", SERIF_HERO, serif = true).onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        heroName = text("", SERIF_HERO).onArt().apply { typeface = displayFont; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
         // adjustViewBounds resets the scale type to FIT_CENTER, so FIT_START comes after it (logo on the margin).
         heroLogo = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; maxHeight = dp(55) }
         heroYear = text("", SERIF_TITLE * 0.65f, serif = true, color = TEXT_2).onArt().apply { visibility = View.GONE }
@@ -1337,21 +1337,8 @@ class MainActivity : Screen() {
         cancelBrowseHero()
         heroTask = Runnable {
             if (heroItem === item && page.polishedRail && mode == Mode.BROWSE && !isDestroyed) {
-                val cachedArt = backdropOf(item)?.let { (url, look) -> Images.cached(url, artW, look) } == true
-                if (browseInfo.alpha == 0f || cachedArt || (art.drawable != null && backdropOf(item)?.first == art.tag)) {
-                    heroTask = null
-                    if (cachedArt && backdropOf(item)?.first != art.tag) browseInfo.alpha = 0f
-                    renderHero(item)
-                } else {
-                    // Fade through the dark base so the new title never appears over the previous picture.
-                    art.exit(HOME_ART_EXIT_MS).alpha(0f).start()
-                    browseInfo.exit(HOME_ART_EXIT_MS).alpha(0f).withEndAction {
-                        if (heroItem === item && page.polishedRail && mode == Mode.BROWSE && !isDestroyed) {
-                            heroTask = null
-                            renderHero(item)
-                        }
-                    }.start()
-                }
+                heroTask = null
+                renderHero(item)
             }
         }.also { main.postDelayed(it, HOME_HERO_WAIT) }
     }
@@ -1360,11 +1347,21 @@ class MainActivity : Screen() {
         val logoChanged = heroLogo.tag != item.logo
         heroName.text = title
         heroYear.text = logoYear.orEmpty()
-        if (logoChanged || heroLogo.drawable == null) {
+        if (item.logo == null) {
             heroName.visibility = View.VISIBLE
             heroLogo.visibility = View.GONE
             heroYear.visibility = View.GONE
-            Images.load(item.logo, heroLogo, dp(LOGO_W)) {
+            return
+        }
+        if (logoChanged || heroLogo.drawable == null) {
+            // No name in between: the title slot stays empty until its logo is in, instead of text popping into a picture.
+            heroName.visibility = View.INVISIBLE
+            heroLogo.visibility = View.INVISIBLE
+            heroYear.visibility = View.GONE
+            Images.load(item.logo, heroLogo, dp(LOGO_W), failed = {
+                heroName.visibility = View.VISIBLE
+                heroLogo.visibility = View.GONE
+            }) {
                 heroLogo.visibility = View.VISIBLE
                 heroYear.visibility = if (logoYear != null) View.VISIBLE else View.GONE
                 heroName.visibility = View.INVISIBLE
@@ -3211,7 +3208,6 @@ class MainActivity : Screen() {
         const val CAPTION_BOTTOM = 16 // dp: low enough to leave the focused card a clear gap
         const val HOME_SYNOPSIS_W = 445
         const val HOME_HERO_WAIT = 150L
-        const val HOME_ART_EXIT_MS = 100L
         const val HOME_ART_MS = 220L
         const val QUIET = 0.65f // the next row remains visible without competing with the active one
         const val HERO_GAP = SECTION_GAP // dp between the focused title's block and the row heading below it

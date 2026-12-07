@@ -164,6 +164,9 @@ abstract class Screen : Activity() {
     // Read once for the whole app, not per screen: Inter alone is 870 KB, read twice, on the main thread.
     private val fonts get() = loadedFonts ?: Fonts(applicationContext.assets).also { loadedFonts = it }
 
+    /** Stremio's UI typeface, for titles that arrive without a logo. */
+    protected val displayFont: Typeface get() = fonts.display
+
     /** Shared House Lights typography. */
     internal fun text(value: String, sp: Float, bold: Boolean = false, color: Int = TEXT, serif: Boolean = false) =
         TextView(this).apply {
@@ -1226,6 +1229,9 @@ abstract class Screen : Activity() {
             Typeface.Builder(assets, "fonts/inter.ttf").setFontVariationSettings("'wght' 600").setWeight(600).build()
         else Typeface.create(medium, Typeface.BOLD)
         val serif: Typeface = Typeface.createFromAsset(assets, "fonts/instrument_serif.ttf")
+        val display: Typeface = if (android.os.Build.VERSION.SDK_INT >= 26)
+            Typeface.Builder(assets, "fonts/plus_jakarta_sans.ttf").setFontVariationSettings("'wght' 700").setWeight(700).build()
+        else Typeface.create(Typeface.createFromAsset(assets, "fonts/plus_jakarta_sans.ttf"), Typeface.BOLD)
     }
 
     companion object {
