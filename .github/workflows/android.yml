@@ -21,6 +21,9 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Compute build number
+        id: buildno
+        run: echo "value=$(( ${{ github.run_number }} + 69 ))" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -32,7 +35,7 @@ jobs:
       # Forked pull requests do not receive repository secrets, so use the debug key for their CI APK.
       - name: Build pull-request APK (debug signed)
         if: github.event_name == 'pull_request'
-        run: ./gradlew --no-daemon assembleRelease -PdebugKey -PappVersionCode=${{ github.run_number + 69 }}
+        run: ./gradlew --no-daemon assembleRelease -PdebugKey -PappVersionCode=${{ steps.buildno.outputs.value }}
 
       # Only trusted runs on this repository (main pushes/manual runs) receive the permanent signing key.
       - name: Build release APK (permanently signed)
@@ -44,7 +47,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/alder-release-key.jks"
-          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/alder-release-key.jks" ./gradlew --no-daemon assembleRelease -PappVersionCode=${{ github.run_number + 69 }}
+          ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/alder-release-key.jks" ./gradlew --no-daemon assembleRelease -PappVersionCode=${{ steps.buildno.outputs.value }}
       - uses: actions/upload-artifact@v4
         with:
           name: alder-release-apk
@@ -57,8 +60,8 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.4-nop2p-build-${{ github.run_number + 69 }}
-          name: Alder 1.4-nop2p (build ${{ github.run_number + 69 }})
+          tag_name: v1.4-nop2p-build-${{ steps.buildno.outputs.value }}
+          name: Alder 1.4-nop2p (build ${{ steps.buildno.outputs.value }})
           body: |
             Automated build from commit ${{ github.sha }}.
 
