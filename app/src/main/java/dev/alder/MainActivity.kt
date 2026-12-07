@@ -70,9 +70,17 @@ internal fun genreLabel(name: String) = when {
 internal fun genreOption(options: List<String>, label: String) =
     options.firstOrNull { genreLabel(it).equals(label, true) }
 
+/** Add-ons sometimes list dub languages or store regions (DE, SE, EN) among genres; those are not filter chips. */
+internal fun isRegionTag(name: String): Boolean {
+    val tag = name.trim()
+    if (tag.length !in 2..3 || !tag.all { it.isLetter() }) return false
+    return java.util.Locale.getISOCountries().any { it.equals(tag, true) } ||
+        java.util.Locale.getISOLanguages().any { it.equals(tag, true) }
+}
+
 internal fun catalogGenres(names: List<String>): List<String> {
     val preferred = listOf("Drama", "Comedy", "Crime", "Sci-Fi", "Anime", "Documentary")
-    return names.filterNot { it.equals("All", true) }.distinctBy { it.lowercase() }
+    return names.filterNot { it.equals("All", true) || isRegionTag(it) }.distinctBy { it.lowercase() }
         .sortedWith(compareBy<String> { name ->
             preferred.indexOfFirst { it.equals(name, true) }.let { if (it < 0) preferred.size else it }
         }.thenBy { it })
