@@ -979,8 +979,29 @@ class PlayerActivity : Screen() {
     private fun buildLoading() = FrameLayout(this).apply {
         visibility = View.GONE
         addView(View(context).apply { setBackgroundColor(0x800E0C0A.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        // A stall holds the title's logo, as Stremio's own loading screen does: waiting on the film rather than on a
+        // spinner. Without a logo the name takes its place, so the wait is never a bare circle.
+        val logo = ImageView(this@PlayerActivity).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            visibility = View.INVISIBLE
+        }
+        val name = text(intent.getStringExtra("name").orEmpty(), SERIF_TITLE, serif = true).onArt().apply {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            gravity = Gravity.CENTER
+            visibility = View.GONE
+        }
+        Images.load(intent.getStringExtra("logo") ?: Images.logoFor(metaId), logo, dp(300), urgent = true, failed = {
+            logo.visibility = View.GONE
+            name.visibility = View.VISIBLE
+        }) {
+            logo.visibility = View.VISIBLE
+            name.visibility = View.GONE
+        }
         val center = column(Gravity.CENTER_HORIZONTAL).apply {
-            addView(ring(), LinearLayout.LayoutParams(dp(40), dp(40)))
+            addView(logo, LinearLayout.LayoutParams(dp(300), dp(120)))
+            addView(name, LinearLayout.LayoutParams(-2, -2))
+            addView(ring(), LinearLayout.LayoutParams(dp(40), dp(40)).apply { topMargin = dp(18) })
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         }
         addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
