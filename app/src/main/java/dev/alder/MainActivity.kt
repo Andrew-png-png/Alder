@@ -1935,7 +1935,7 @@ class MainActivity : Screen() {
                 fun refresh(index: Int) {
                     val catalog = rowCatalogs[index]
                     val option = if (genreFallback) genreOption(catalog.genres, picked!!) else picked
-                        background({ catalogWithRetry(catalog, option, CATALOG_WAIT) }) { fresh ->
+                    background({ catalogWithRetry(catalog, option, CATALOG_WAIT) }) { fresh ->
                         if (g != generation || build != catalogBuild) return@background
                         failures[index] = fresh.exceptionOrNull()?.let(::failureOf)
                         fresh.getOrNull()?.let { sourceAnswers[index] = it to false }
