@@ -65,8 +65,19 @@ internal object ProgressSaves {
         if (failure == null) syncFailures.remove(authKey) else syncFailures.put(authKey, failure)
 }
 
+/**
+ * Whether [local] should stand over [remote]. Equal modification times keep the local checkpoint: two saves can land in
+ * the same millisecond, and dropping the local one there would lose a completion whose content differs from Stremio's.
+ */
 internal fun newerProgress(local: JSONObject, remote: JSONObject?) =
-    remote == null || local.optString("_mtime") > remote.optString("_mtime")
+    remote == null || local.optString("_mtime") >= remote.optString("_mtime")
+
+/**
+ * What to upload for one pending save, or null when Stremio's copy or a newer save already in flight stands. A stale
+ * periodic checkpoint can then never overwrite the final one, whichever order their syncs run in.
+ */
+internal fun syncChange(pending: JSONObject, remote: JSONObject?, inFlight: JSONObject?): JSONObject? =
+    if (newerProgress(pending, remote) && newerProgress(pending, inFlight)) applyProgress(pending, remote) else null
 
 /** If playback started without a library item, apply its progress to the real item when it becomes available. */
 internal fun applyProgress(checkpoint: JSONObject, remote: JSONObject?): JSONObject {

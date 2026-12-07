@@ -332,12 +332,19 @@ object Library {
         item.put("_mtime", now)
     }
 
-    /** When playback stops: past the credits it's finished, and a series moves on to [nextVideoId]. */
+    /**
+     * When playback stops: past the credits it's finished, and a series moves on to [nextVideoId]. Completion is written
+     * down explicitly (no resume point, watched once) so an older checkpoint can never make the title look half-watched
+     * again after a restart or a Stremio sync.
+     */
     fun stopped(item: JSONObject, nextVideoId: String?) {
         val s = item.state
         if (!pastCredits(s.optLong("timeOffset"), s.optLong("duration"))) return
         s.put("timeOffset", 0)
-        if (nextVideoId != null) {
+        s.put("flaggedWatched", 1)
+        s.put("timesWatched", maxOf(1, s.optInt("timesWatched")))
+        // Only an episodic title moves on; a film's extra videos (a trailer, a bonus) are not the next episode.
+        if (nextVideoId != null && item.optString("type") != "movie") {
             s.put("video_id", nextVideoId)
             s.put("overallTimeWatched", s.optLong("overallTimeWatched") + s.optLong("timeWatched"))
             s.put("timeWatched", 0).put("flaggedWatched", 0)

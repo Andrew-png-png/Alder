@@ -64,6 +64,14 @@ internal fun lowerSourceHeight(height: Int): Int? = listOf(1080, 720, 480).first
 internal fun upNextWindow(durationMs: Long) = minOf(25_000L, maxOf(15_000L, durationMs / 60))
 internal fun plausibleEpisode(durationMs: Long) = durationMs >= 2 * 60_000L
 
+/** At the real end the position is the duration, even when the player's clock stopped a moment earlier. */
+internal fun endPosition(currentPositionMs: Long, durationMs: Long) =
+    if (durationMs > 0) maxOf(currentPositionMs, durationMs) else currentPositionMs
+
+/** Only time that advanced in step with the tick counts as watched: a seek jumps past it and counts as nothing. */
+internal fun watchedDelta(positionMs: Long, lastPositionMs: Long, tickMs: Long) =
+    (positionMs - lastPositionMs).takeIf { it in 1..tickMs * 2 } ?: 0L
+
 // Fall-asleep protection: episodes that end in a row with no remote key pressed are counted, and the next one waits
 // behind "Still watching?" instead of streaming all night (debrid traffic, and Stremio's watched ticks).
 internal const val QUIET_EPISODES = 3
@@ -358,6 +366,7 @@ class PlayerActivity : Screen() {
     private var provisionalProgress = false
     private var lastSourceFailure: Failure? = null
     private var lastPosition = 0L
+    private var ended = false // the current media reached its real end: the last checkpoint is a completion
     private var ticks = 0
 
     @Volatile private var sources: List<PlaybackSource> = emptyList()
@@ -656,9 +665,14 @@ class PlayerActivity : Screen() {
                     if (episodic && !plausibleEpisode(player.duration)) {
                         started = false // retry from the original resume point, not the placeholder's short ending
                         next(Failure.MISSING)
-                    } else if (upcoming == null || upNextDismissed || stopAfter) finish()
-                    else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
-                    else playNext(quiet + 1)
+                    } else {
+                        // Reaching the end is completion: write the final checkpoint here, not only if onPause runs later.
+                        ended = true
+                        checkpoint.commitOnPause(progressEligible(), ::commitPauseCheckpoint)
+                        if (upcoming == null || upNextDismissed || stopAfter) finish()
+                        else if (askStillWatching(quiet + 1)) showStillWatching(upcoming)
+                        else playNext(quiet + 1)
+                    }
                 }
                 if (state == Player.STATE_BUFFERING) showLoading(if (started) getString(R.string.player_loading) else startMessage
                     ?: getString(R.string.player_starting, currentSource?.stream?.label.orEmpty()))
@@ -1016,6 +1030,7 @@ class PlayerActivity : Screen() {
         }
         startAt = position
         started = false
+        ended = false
         val attempt = sources[at]
         val s = attempt.stream
         // The source's link first (Stream.open). A link is ready at once; a torrent's engine starts on another thread,
@@ -1413,14 +1428,15 @@ class PlayerActivity : Screen() {
 
     private fun record(): JSONObject? {
         // Nothing is saved until a picture shows: a source that never starts would otherwise reset the resume point.
-        // Live TV has no progress to keep, nor does a channel or event whose stream doesn't say it's live.
-        if (isTrailer || !started || player.isCurrentMediaItemLive || isLiveType(type)) return null
+        // A live channel has no progress to keep; a stream that merely looks live (an HLS without ENDLIST) still does
+        // once it reports a duration, so its progress isn't silently lost.
+        if (isTrailer || !started || isLiveType(type)) return null
         if (episodic && !plausibleEpisode(player.duration)) return null
         val item = item ?: return null
-        val position = player.currentPosition
         val duration = player.duration.takeIf { it > 0 } ?: return null
+        val position = if (ended) endPosition(player.currentPosition, duration) else player.currentPosition
         // Only real viewing counts as watched time: a seek moves the position by more than a tick allows.
-        val played = (position - lastPosition).takeIf { it in 1..TICK * 2 } ?: 0
+        val played = watchedDelta(position, lastPosition, TICK)
         lastPosition = position
         Library.record(item, videoId, position, duration, played)
         val videos = meta?.videos
@@ -1437,6 +1453,7 @@ class PlayerActivity : Screen() {
 
     /** The episode after this one, or null for a film, the last episode, or before the episode list is in. */
     private fun nextVideo(onlyAired: Boolean = true): Video? {
+        if (!episodic) return null // a film's extra videos (a trailer, a bonus) are never the next episode
         val videos = meta?.videos ?: return null
         val at = videos.indexOfFirst { it.id == videoId }.takeIf { it >= 0 } ?: return null
         val next = videos.getOrNull(at + 1)?.takeIf { it.season != 0 || videos[at].season == 0 } // not from the finale into specials
@@ -1661,8 +1678,12 @@ class PlayerActivity : Screen() {
         )
     }
 
+    /** Whether this playback is one whose progress is kept: a picture showed, it isn't live TV, and a real episode has length. */
+    private fun progressEligible(durationMs: Long = player.duration) =
+        !isTrailer && watched && !isLiveType(type) && !(episodic && !plausibleEpisode(durationMs))
+
     private fun push(snapshot: JSONObject? = item?.let { JSONObject(it.toString()) }) {
-        if (isTrailer || !watched || player.isCurrentMediaItemLive || isLiveType(type)) return
+        if (isTrailer || !watched || isLiveType(type)) return
         val key = authKey ?: return
         val copy = snapshot ?: return
         ProgressSaves.keep(key, copy, provisionalProgress)
@@ -3445,9 +3466,7 @@ class PlayerActivity : Screen() {
             checkpoint.captureResumeOnPause(player.playWhenReady, isFinishing)
             player.pause()
             val durationMs = player.duration.takeIf { it > 0 } ?: item?.optJSONObject("state")?.optLong("duration") ?: 0L
-            val canCommit = !isTrailer && watched && !player.isCurrentMediaItemLive && !isLiveType(type) &&
-                !(episodic && !plausibleEpisode(durationMs))
-            checkpoint.commitOnPause(canCommit, ::commitPauseCheckpoint)
+            checkpoint.commitOnPause(progressEligible(durationMs), ::commitPauseCheckpoint)
         } else {
             checkpoint.captureResumeOnPause(playWhenReady = false, finishing = isFinishing)
         }

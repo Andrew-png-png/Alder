@@ -164,8 +164,7 @@ object Stremio {
         val remote = readLibrary(authKey, items.map { it.getString("_id") }).associateBy { it.getString("_id") }
         val changes = items.mapNotNull { item ->
             val id = item.getString("_id")
-            val saved = remote[id]
-            if (newerProgress(item, saved) && newerProgress(item, pendingSave("$authKey/$id"))) applyProgress(item, saved) else null
+            syncChange(item, remote[id], pendingSave("$authKey/$id"))
         }
         if (changes.isNotEmpty()) saveLibrary(authKey, changes)
         val body = libraryBody(authKey, emptyList())
