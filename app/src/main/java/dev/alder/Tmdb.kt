@@ -126,18 +126,22 @@ object Tmdb {
     val region: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
 
     /** TMDB's genres for films or shows ("movie" or "tv"), in the TV's language: id to name. */
-    fun genres(media: String): List<Pair<Int, String>> =
-        JSONObject(Http.get("$BASE/genre/$media/list?api_key=$KEY&language=$language", keep = true))
-            .optJSONArray("genres").objects().map { it.optInt("id") to it.optString("name") }
+    fun genres(media: String): List<Pair<Int, String>> {
+        val json = answer("$BASE/genre/$media/list?api_key=$KEY&language=$language", offline = false)
+            ?: throw java.io.IOException("TMDB genres unavailable")
+        return json.optJSONArray("genres").objects().map { it.optInt("id") to it.optString("name") }
+    }
 
     /** The streaming services TMDB knows in this country, most watched first: id to name. */
-    fun services(media: String): List<Pair<Int, String>> =
-        JSONObject(Http.get("$BASE/watch/providers/$media?api_key=$KEY&language=$language&watch_region=$region", keep = true))
-            .optJSONArray("results").objects()
+    fun services(media: String): List<Pair<Int, String>> {
+        val json = answer("$BASE/watch/providers/$media?api_key=$KEY&language=$language&watch_region=$region", offline = false)
+            ?: return emptyList()
+        return json.optJSONArray("results").objects()
             .sortedBy { it.optJSONObject("display_priorities")?.optInt(region, 999) ?: it.optInt("display_priority", 999) }
             // Subscriptions only: rental stores and add-on channels ("Apple TV Store", "… Amazon Channel") aren't a place to browse.
             .filterNot { s -> listOf("Store", "Channel", "Amazon Video", "JustWatch").any { it in s.optString("provider_name") } }
             .take(SERVICES).map { it.optInt("provider_id") to it.optString("provider_name") }
+    }
 
     class Page(val titles: List<Meta>, val total: Int, val last: Boolean)
 
@@ -147,19 +151,19 @@ object Tmdb {
      */
     fun discover(query: DiscoverQuery, page: Int, genreNames: Map<Int, String>): Page {
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        val answer = JSONObject(Http.get(discoverUrl(query, page, region, language, today, KEY)))
-        val found = answer.optJSONArray("results").objects()
+        val foundJson = JSONObject(Http.get(discoverUrl(query, page, region, language, today, KEY)))
+        val found = foundJson.optJSONArray("results").objects()
         val media = query.media
-        // ponytail: one external-ids request per title, 8 at a time, kept on disk; ~20 small requests a page.
+        // ponytail: one external-ids request per title, 8 at a time, kept on disk for a month; ~20 small requests a page.
         val ids = pool.invokeAll(found.map { t ->
             java.util.concurrent.Callable {
                 runCatching {
-                    JSONObject(Http.get("$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY", keep = true)).text("imdb_id")
+                    answer("$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY", offline = false)?.text("imdb_id")
                 }.getOrNull()?.takeIf { it.startsWith("tt") }
             }
         }).map { runCatching { it.get() }.getOrNull() }
         val titles = found.zip(ids).mapNotNull { (t, imdb) -> imdb?.let { discoverMeta(t, it, query.type == "movie", genreNames) } }
-        return Page(titles, answer.optInt("total_results"), page >= answer.optInt("total_pages"))
+        return Page(titles, foundJson.optInt("total_results"), page >= foundJson.optInt("total_pages"))
     }
 
     private const val SERVICES = 14
