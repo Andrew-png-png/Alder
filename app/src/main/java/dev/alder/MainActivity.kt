@@ -78,9 +78,6 @@ internal fun catalogGenres(names: List<String>): List<String> {
         }.thenBy { it })
 }
 
-internal fun settledGenres(names: List<String>, results: Map<String, Boolean>): List<String>? =
-    if (names.any { it !in results }) null else names.filter { results[it] == true }
-
 /**
  * A row's short name: personal picks are "For you", charts "Popular", and a long themed name ("Short & Sweet
  * Adventure") keeps only the [genres] it names, so it can merge with that genre's row.
@@ -1788,7 +1785,7 @@ class MainActivity : Screen() {
             val shelves = addons.flatMap { it.catalogs }.mapNotNull { c ->
                 val primaryBrowseSource = isPrimaryBrowseAddon(c)
                 val catalogShelf = shelf(c) ?: return@mapNotNull null
-                val homeCopy = p == Page.HOME && primaryBrowseSource && c.type in setOf("movie", "series")
+                val homeCopy = p == Page.HOME && primaryBrowseSource && c.type in setOf("movie", "series", "anime")
                 catalogShelf.takeIf {
                     it.page == p || homeCopy ||
                         (featuredHome && (it.page == Page.MOVIES || it.page == Page.SHOWS) && it.rank <= 2)
@@ -1817,10 +1814,8 @@ class MainActivity : Screen() {
             val genreNames = (if (p.isCatalog) sections.take(initialSections).map { it.first }.filter { name -> genres.any { it.equals(name, true) } }
                 else emptyList()).toMutableList()
             val genreResults = mutableMapOf<String, Boolean>()
-            if (p.isCatalog && !p.hasGenreShortcuts && genreNames.isEmpty()) {
-                showGenreChips(emptyList())
-                genreStrip.visibility = View.VISIBLE
-            }
+            // Auto type tabs (Anime, Trakt…) open straight to their rows: no genre strip.
+            if (p.isCatalog && !p.hasGenreShortcuts) genreStrip.visibility = View.GONE
             // Keep request and view work bounded even when an account has many catalogs.
             var batchPending = 0
             fun buildSection(i: Int) {
@@ -1855,10 +1850,8 @@ class MainActivity : Screen() {
                     if (completed == rowCatalogs.size && title in genreNames) {
                         genreResults[title] = items.isNotEmpty()
                         // Resolve empty rows before showing chips; off-screen row views arrive later.
-                        val readyGenres = if (p.hasGenreShortcuts) genreNames.filter { genreResults[it] == true }
-                            else settledGenres(genreNames, genreResults)
-                        readyGenres?.takeIf { !p.hasGenreShortcuts || it.isNotEmpty() &&
-                            genreChips.keys.filterNotNull() != it }?.let { ready ->
+                        val readyGenres = if (p.hasGenreShortcuts) genreNames.filter { genreResults[it] == true } else null
+                        readyGenres?.takeIf { it.isNotEmpty() && genreChips.keys.filterNotNull() != it }?.let { ready ->
                             val wasVisible = genreStrip.visibility == View.VISIBLE
                             showGenreChips(ready)
                             rows.firstOrNull { row -> currentFocus?.let { isInside(it, row.view) } == true }
