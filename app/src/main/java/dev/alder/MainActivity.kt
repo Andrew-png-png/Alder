@@ -1752,7 +1752,7 @@ class MainActivity : Screen() {
             if (message == oldMessage) return
             val restoreFocus = catalogWarning?.hasFocus() == true
             catalogWarning?.let(warningHost::removeView)
-            catalogWarning = message?.let {
+            catalogWarning = message?.takeIf { rows.isEmpty() }?.let {
                 failed(it) { showPage(p) }.also { card ->
                     warningHost.addView(card, FrameLayout.LayoutParams(dp(320), -2))
                     if (restoreFocus) card.getChildAt(1).requestFocus()
@@ -1904,6 +1904,14 @@ class MainActivity : Screen() {
                         val initial = maxOf(initialRowCards(p == Page.LIVE), restoreIndex + 1)
                         val made = row(title, items.take(maxOf(initial, old?.items?.size ?: initial)), more, wide = (p == Page.LIVE))
                         slot.addView(made.view)
+                        // Any row on screen is enough: one add-on's failure must not cover the page.
+                        if (catalogWarning != null) {
+                            warningHost.removeView(catalogWarning)
+                            catalogWarning = null
+                            pageWarning = null
+                            catalogFailures.clear()
+                            failedAddons.clear()
+                        }
                         restoreCatalogFocus?.invoke()
                         updateNextRow()
                         if (jumpTo == title) { jumpTo = null; made.view.post { made.focusFirst() } }
@@ -1927,7 +1935,7 @@ class MainActivity : Screen() {
                 fun refresh(index: Int) {
                     val catalog = rowCatalogs[index]
                     val option = if (genreFallback) genreOption(catalog.genres, picked!!) else picked
-                    background({ catalog.addon.catalog(catalog, option, CATALOG_WAIT) }) { fresh ->
+                        background({ catalogWithRetry(catalog, option, CATALOG_WAIT) }) { fresh ->
                         if (g != generation || build != catalogBuild) return@background
                         failures[index] = fresh.exceptionOrNull()?.let(::failureOf)
                         fresh.getOrNull()?.let { sourceAnswers[index] = it to false }
@@ -1988,7 +1996,7 @@ class MainActivity : Screen() {
                         if (g != generation || build != catalogBuild) return@background
                         val saved = answer.getOrNull()
                         if (saved != null) accept(saved, cached = true)
-                        else background({ catalog.addon.catalog(catalog, picked, CATALOG_WAIT) }) { result ->
+                        else background({ catalogWithRetry(catalog, picked, CATALOG_WAIT) }) { result ->
                             accept(result.getOrDefault(emptyList()), cached = false, failure = result.exceptionOrNull()?.let(::failureOf))
                         }
                     }
@@ -2449,6 +2457,15 @@ class MainActivity : Screen() {
      * of its own, built like Shows.
      */
     /** Watchly and AIOMetadata are the primary browse sources: their movie/show catalogs also appear on Home. */
+    /** A failed catalog read gets one more try: an add-on can time out while a page fires several rows at once. */
+    private fun catalogWithRetry(catalog: Addon.Catalog, option: String?, timeoutMs: Int): List<Meta> =
+        try {
+            catalog.addon.catalog(catalog, option, timeoutMs)
+        } catch (_: Exception) {
+            Thread.sleep(400)
+            catalog.addon.catalog(catalog, option, timeoutMs)
+        }
+
     private fun isPrimaryBrowseAddon(c: Addon.Catalog): Boolean {
         val id = c.addon.id.lowercase()
         val name = c.addon.name.lowercase()
