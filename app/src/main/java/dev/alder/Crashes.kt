@@ -65,7 +65,7 @@ internal object Crashes {
         val b = android.os.Build.VERSION.SDK_INT
         @Suppress("DEPRECATION") // longVersionCode needs Android 9
         val code = runCatching { c.packageManager.getPackageInfo(c.packageName, 0).versionCode }.getOrDefault(0)
-        return "Alder ${AppVersion.name(c)} ($code)\n" +
+        return "Lobby ${AppVersion.name(c)} ($code)\n" +
             "Android ${android.os.Build.VERSION.RELEASE} (API $b)\n" +
             "Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} (${android.os.Build.SUPPORTED_ABIS.firstOrNull()})\n" +
             "Time: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date())}\n"

@@ -31,7 +31,7 @@ internal object Updates {
         connection.connectTimeout = 10_000
         connection.readTimeout = 15_000
         connection.setRequestProperty("Accept", "application/vnd.github+json")
-        connection.setRequestProperty("User-Agent", "Alder-AndroidTV")
+        connection.setRequestProperty("User-Agent", "Lobby-AndroidTV")
         val json = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
         connection.disconnect()
         val tag = json.getString("tag_name")
@@ -73,11 +73,11 @@ internal object Updates {
                 val connection = URL(release.apk).openConnection() as java.net.HttpURLConnection
                 connection.connectTimeout = 15_000
                 connection.readTimeout = 30_000
-                connection.setRequestProperty("User-Agent", "Alder-AndroidTV")
+                connection.setRequestProperty("User-Agent", "Lobby-AndroidTV")
                 if (connection.responseCode !in 200..299) throw java.io.IOException("HTTP ${connection.responseCode}")
                 val expected = if (Build.VERSION.SDK_INT >= 24) connection.contentLengthLong else connection.contentLength.toLong()
                 val written = connection.inputStream.use { input ->
-                    session.openWrite("Alder.apk", 0, -1).use { out -> input.copyTo(out).also { session.fsync(out) } }
+                    session.openWrite("Lobby.apk", 0, -1).use { out -> input.copyTo(out).also { session.fsync(out) } }
                 }
                 connection.disconnect()
                 if (expected > 0 && written != expected) throw java.io.IOException("Incomplete APK download")

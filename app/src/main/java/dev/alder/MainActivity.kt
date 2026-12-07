@@ -232,7 +232,7 @@ class MainActivity : Screen() {
             val SHOWS = Page("Shows", R.string.tab_shows)
             val MOVIES = Page("Movies", R.string.tab_movies)
             val LIVE = Page("Live", R.string.tab_live)
-            val LIBRARY = Page("My Alder", R.string.tab_my_list)
+            val LIBRARY = Page("My Lobby", R.string.tab_my_list)
             val fixed = listOf(HOME, DISCOVER, SHOWS, MOVIES, LIVE, LIBRARY)
             private val byType = mutableMapOf<String, Page>()
             // warmPages asks for pages off the main thread: one lock, so a type never gets two pages (two tabs).

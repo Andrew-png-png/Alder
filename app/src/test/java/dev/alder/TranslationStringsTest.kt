@@ -95,7 +95,7 @@ class TranslationStringsTest {
         val calls = Regex("""(?<![.\w])(text|caps|pill|chip|choose|actionRow|button|tag|failed|caption|onboardingButton|timingPill|settingRow)\("([^"]*)"""")
         val assigned = Regex("""\b(contentDescription|hint)\s*=\s*"([^"]*)"""")
         val toast = Regex("""Toast\.makeText\(this, "([^"]*)"""")
-        val names = setOf("IMDb", "Alder", "OK", "ABC", "https://…/manifest.json")
+        val names = setOf("IMDb", "OK", "ABC", "https://…/manifest.json")
         val found = code.walk().filter { it.extension == "kt" }.flatMap { file ->
             file.readLines().withIndex().flatMap { (i, line) ->
                 (calls.findAll(line).map { it.groupValues[2] } + assigned.findAll(line).map { it.groupValues[2] } +

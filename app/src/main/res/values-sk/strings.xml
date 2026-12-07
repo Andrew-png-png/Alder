@@ -41,7 +41,7 @@
     <string name="tab_movies">Filmy</string>
     <string name="tab_live">Naživo</string>
     <string name="tab_anime">Anime</string>
-    <string name="tab_my_list">Môj Alder</string>
+    <string name="tab_my_list">Moje Lobby</string>
     <string name="nav_profile">Profil</string>
     <string name="nav_search">Hľadať</string>
 
@@ -71,13 +71,13 @@
     <string name="list_sort_name">A–Z</string>
     <string name="list_sort_unwatched">Najprv nevidené</string>
     <string name="list_empty">Tituly, ktoré uložíte pomocou +, sa zobrazia tu</string>
-    <string name="list_empty_movies">V Môj Alder nie sú žiadne filmy</string>
-    <string name="list_empty_shows">V Môj Alder nie sú žiadne seriály</string>
-    <string name="list_empty_unwatched">V Môj Alder nie sú žiadne nevidené tituly</string>
+    <string name="list_empty_movies">V Mojom Lobby nie sú žiadne filmy</string>
+    <string name="list_empty_shows">V Mojom Lobby nie sú žiadne seriály</string>
+    <string name="list_empty_unwatched">V Mojom Lobby nie sú žiadne nevidené tituly</string>
     <string name="list_clear_filters">Zrušiť filtre</string>
-    <string name="action_remove_from_list">Odstrániť z Môj Alder</string>
+    <string name="action_remove_from_list">Odstrániť z Môjho Lobby</string>
     <string name="action_mark_watched">Označiť ako zhliadnuté</string>
-    <string name="list_update_failed">Nepodarilo sa aktualizovať Môj Alder</string>
+    <string name="list_update_failed">Nepodarilo sa aktualizovať Moje Lobby</string>
     <string name="check_connection">Skontrolujte pripojenie a skúste znova.</string>
     <string name="action_choose_source">Vybrať zdroj</string>
     <string name="action_remove_from_continue">Odstrániť z Pokračovať v sledovaní</string>
@@ -96,7 +96,7 @@
     <string name="action_more_info">Viac informácií</string>
     <string name="action_start_over">Začať odznova</string>
     <string name="action_trailer">Ukážka</string>
-    <string name="action_add_to_list">Pridať do Môj Alder</string>
+    <string name="action_add_to_list">Pridať do Môjho Lobby</string>
     <string name="season_specials">Špeciály</string>
     <string name="season_number">Séria %1$d</string>
     <string name="episode_number">Epizóda %1$d</string>
@@ -204,14 +204,14 @@
     <string name="group_language">Jazyk</string>
     <string name="group_storage">Úložisko</string>
     <string name="group_about">O aplikácii</string>
-    <string name="hint_streams">Vyberte, ako Alder hľadá a spúšťa zdroj.</string>
+    <string name="hint_streams">Vyberte, ako Lobby hľadá a spúšťa zdroj.</string>
     <string name="hint_picture">Vyberte obraz a zvuk, ktoré tento TV dokáže prehrať.</string>
     <string name="hint_subtitles">Nastavte, ako sa titulky spúšťajú a zobrazujú.</string>
     <string name="hint_addons">Spravujte doplnky pripojené k tomuto profilu.</string>
     <string name="hint_profile">Voľby profilu zostávajú s osobou, ktorá pozerá.</string>
-    <string name="hint_language">Vyberte jazyk, v ktorom Alder zobrazuje rozhranie.</string>
+    <string name="hint_language">Vyberte jazyk, v ktorom Lobby zobrazuje rozhranie.</string>
     <string name="hint_storage">Úložisko iba v tomto TV.</string>
-    <string name="hint_about">O aplikácii Alder.</string>
+    <string name="hint_about">O aplikácii Lobby.</string>
     <string name="play_press">Keď stlačím Prehrať</string>
     <string name="play_press_hint">Čo robia Prehrať a Pokračovať. Podržaním OK vždy zobrazíte všetky zdroje.</string>
     <string name="play_best_source">Najlepší zdroj</string>
@@ -238,18 +238,18 @@
     <string name="frame_rate">Prispôsobiť obnovovaciu frekvenciu</string>
     <string name="frame_rate_hint">TV prepne na frekvenciu filmu, aby sa zábery netrhali.</string>
     <string name="audio_output">Zvukový výstup</string>
-    <string name="audio_output_hint">Auto posiela podporované formáty do zvukového zariadenia. PCM dekóduje zvuk v Alderi.</string>
+    <string name="audio_output_hint">Auto posiela podporované formáty do zvukového zariadenia. PCM dekóduje zvuk v Lobby.</string>
     <string name="ui_size">Veľkosť textu a plagátov</string>
     <string name="ui_size_hint">Zväčší text, plagáty a tlačidlá na každej obrazovke, pre TV ďaleko od miesta.</string>
     <string name="ui_size_normal">Normálna</string>
     <string name="video_player">Video prehrávač</string>
-    <string name="video_player_hint">Vyberte aplikáciu, ktorá prehráva videá. S inou aplikáciou Alder stále vyberá zdroj a ukladá, kde ste skončili.</string>
-    <string name="video_player_alder">Alder</string>
+    <string name="video_player_hint">Vyberte aplikáciu, ktorá prehráva videá. S inou aplikáciou Lobby stále vyberá zdroj a ukladá, kde ste skončili.</string>
+    <string name="video_player_alder">Lobby</string>
     <string name="player_other_app">Prehráva sa v inej aplikácii. Vráťte sa Späť.</string>
-    <string name="player_no_other_app">V tomto TV nie je iný video prehrávač. Video prehrá Alder.</string>
+    <string name="player_no_other_app">V tomto TV nie je iný video prehrávač. Video prehrá Lobby.</string>
     <string name="clear_dialogue_setting_hint">Zvýrazní hlasy nad hudbou a hlasnými efektmi pri reproduktoroch TV.</string>
     <string name="dubbed">Dabované verzie</string>
-    <string name="dubbed_hint">Najprv originál dáva dabované verzie na koniec. Najprv môj jazyk používa prehrávač Alder na kontrolu zvuku pred automatickým prehratím. Stále môžete vybrať ľubovoľný zdroj.</string>
+    <string name="dubbed_hint">Najprv originál dáva dabované verzie na koniec. Najprv môj jazyk používa prehrávač Lobby na kontrolu zvuku pred automatickým prehratím. Stále môžete vybrať ľubovoľný zdroj.</string>
     <string name="dubbed_original">Najprv originál</string>
     <string name="dubbed_mine">Najprv môj jazyk</string>
     <string name="subs_default">Titulky predvolene</string>
@@ -279,7 +279,7 @@
     <string name="audio_language">Jazyk zvuku</string>
     <string name="audio_language_hint">Dabing, ktorým sa začne, keď má súbor viac jazykov. Dá sa zmeniť počas sledovania.</string>
     <string name="audio_fallback">Záložný jazyk zvuku</string>
-    <string name="audio_fallback_hint">Pri voľbe Najprv môj jazyk Alder skúsi váš jazyk, potom tento záložný a nakoniec angličtinu. Vyberte Vypnuté, ak chcete iba svoj jazyk.</string>
+    <string name="audio_fallback_hint">Pri voľbe Najprv môj jazyk Lobby skúsi váš jazyk, potom tento záložný a nakoniec angličtinu. Vyberte Vypnuté, ak chcete iba svoj jazyk.</string>
     <string name="subtitle_language">Jazyk titulkov</string>
     <string name="subtitle_language_hint">Ktoré titulky sa spustia s videom a ktoré sú prvé v zozname počas sledovania.</string>
     <string name="my_addons">Moje doplnky</string>
@@ -317,7 +317,7 @@
     <string name="episode_badges_aired">Novo odvysielané</string>
     <string name="episode_badges_season">Aktuálna séria</string>
     <string name="mdblist_key">Kľúč MDBList</string>
-    <string name="mdblist_key_hint">Váš bezplatný API kľúč z mdblist.com/preferences. Alder ho používa iba na získanie hodnotení Letterboxd.</string>
+    <string name="mdblist_key_hint">Váš bezplatný API kľúč z mdblist.com/preferences. Lobby ho používa iba na získanie hodnotení Letterboxd.</string>
     <string name="key_not_set">Nenastavený</string>
     <string name="key_set">Nastavený</string>
     <string name="phone_entry_scan">Naskenujte telefónom na rovnakej Wi-Fi ako tento TV a vložte kľúč tam.</string>
@@ -335,7 +335,7 @@
     <string name="clear_storage_desc">Týmto sa z tohto TV odstránia uložené profily, nastavenia a vyrovnávacia pamäť. Nehruší váš účet Stremio.</string>
     <string name="action_clear">Vymazať</string>
     <string name="version">Verzia %1$s</string>
-    <string name="about_hint">Alder je TV rozhranie pre váš účet Stremio.</string>
+    <string name="about_hint">Lobby je TV rozhranie pre váš účet Stremio.</string>
     <string name="about_desc">TV rozhranie pre váš účet Stremio.</string>
     <string name="whats_new_hint">Zmeny vo verzii na tomto TV.</string>
     <string name="performance">Výkon</string>
@@ -344,8 +344,8 @@
 
     <string name="report_send">Odoslať správu</string>
     <string name="report_no">Nie</string>
-    <string name="report_send_hint">Odošle posledný pád, nedávne typy chýb a výsledky opakovaní, verziu Alder a model TV. Neobsahuje údaje o účte.</string>
-    <string name="report_crashed_title">Alder minule spadol</string>
+    <string name="report_send_hint">Odošle posledný pád, nedávne typy chýb a výsledky opakovaní, verziu Lobby a model TV. Neobsahuje údaje o účte.</string>
+    <string name="report_crashed_title">Lobby minule spadlo</string>
     <string name="report_crashed_desc">Odoslať správu, ktorá pomôže problém opraviť? Obsahuje pád, nedávne typy chýb a výsledky opakovaní a model TV.</string>
     <string name="report_sent_title">Správa odoslaná</string>
     <string name="report_sent_desc">Ďakujeme. Pomôže to problém opraviť.</string>
@@ -413,7 +413,7 @@
     <string name="streams_tag_hard_subs">Pevné titulky</string>
     <string name="no_sources_failed">Nepodarilo sa získať zdroje z %1$s. Skúste znova alebo skontrolujte doplnok v Stremiu.</string>
     <string name="no_sources_torrents">%1$s našiel iba torrenty. TV prehráva torrenty cez debrid službu, napríklad Real-Debrid, pripojenú v nastaveniach doplnku.</string>
-    <string name="no_sources_links">%1$s má iba odkazy, ktoré sa otvoria v prehliadači alebo na YouTube, ktoré Alder nedokáže prehrať.</string>
+    <string name="no_sources_links">%1$s má iba odkazy, ktoré sa otvoria v prehliadači alebo na YouTube, ktoré Lobby nedokáže prehrať.</string>
     <plurals name="no_sources_unplayable">
         <item quantity="one">%1$d zdroj vyžaduje formát videa, ktorý tento TV nedokáže dekódovať.</item>
         <item quantity="few">%1$d zdroje vyžadujú formát videa, ktorý tento TV nedokáže dekódovať.</item>
@@ -509,7 +509,7 @@
     <string name="profiles_remove_desc">Týmto sa %1$s odhlási z tohto TV. Jeho účet Stremio, história a doplnky zostanú nezmenené.</string>
     <string name="profiles_continue">Pokračovať    →</string>
     <string name="profiles_name_to_continue">Zadajte názov na pokračovanie.</string>
-    <string name="profiles_welcome">Vitajte v Alderi</string>
+    <string name="profiles_welcome">Vitajte v Lobby</string>
     <string name="profiles_new">Nový profil</string>
     <string name="profiles_name_colour">Dajte tomuto profilu názov a farbu.</string>
     <string name="profiles_portrait_colour">Farba portrétu</string>
@@ -521,7 +521,7 @@
     <string name="profiles_scan">Naskenujte telefónom používateľa %1$s. Otvorí sa Stremio a požiada o prihlásenie tohto TV.</string>
     <string name="profiles_or_go_to">Alebo prejdite na %1$s a zadajte</string>
     <string name="profiles_sharing_phone">Zdieľate telefón? Schváľte kód každého človeka na jeho vlastnom telefóne alebo v okne súkromného prehliadania. Odhlásenie zo Stremia tam môže odhlásiť aj tento TV.</string>
-    <string name="profiles_new_to_stremio">Ste v Stremiu noví? Vytvorte si účet a pridajte doplnky v aplikácii Stremio alebo na web.stremio.com. Alder ich prinesie do TV.</string>
+    <string name="profiles_new_to_stremio">Ste v Stremiu noví? Vytvorte si účet a pridajte doplnky v aplikácii Stremio alebo na web.stremio.com. Lobby ich prinesie do TV.</string>
     <string name="profiles_step">krok %1$d z %2$d</string>
     <string name="profiles_step_sign_in">prihlásiť sa znova</string>
     <string name="profiles_step_new">Nový profil · %1$s</string>
@@ -532,13 +532,13 @@
     <string name="profiles_other_account">Použiť iný účet</string>
     <string name="profiles_continue_anyway">Napriek tomu pokračovať</string>
     <string name="profiles_same_account_desc">Schváľte kód vlastným účtom používateľa %1$s: na telefóne používateľa %1$s alebo v okne súkromného prehliadača. Odhlásenie zo Stremia na telefóne môže odhlásiť %2$s z tohto TV.</string>
-    <string name="profiles_continue_to_alder">Pokračovať do Alderu</string>
+    <string name="profiles_continue_to_alder">Pokračovať do Lobby</string>
     <string name="profiles_recommendations">Odporúčania pre %1$s</string>
     <string name="profiles_watchly_steps">"1.  Naskenujte telefónom používateľa %1$s a otvorte Watchly\n2.  Pripojte tam účet Stremio používateľa %1$s\n3.  Nainštalujte ho do účtu Stremio používateľa %1$s\n\nVlastné \"Najlepšie tipy\" používateľa %1$s sa potom zobrazia na Domove. Môžete to dokončiť neskôr."</string>
     <string name="profiles_all_set">Všetko je pripravené</string>
     <string name="profiles_ready">Profil používateľa %1$s je pripravený. Ďalšie doplnky môžete pridať neskôr v Nastaveniach.</string>
     <string name="display_resolution">Rozlíšenie displeja</string>
-    <string name="display_resolution_hint">Vyberte rozlíšenie TV, ktoré Alder používa na výber zdroja. Použite 4K, ak váš box hlási 1080p, ale výstup je 4K.</string>
+    <string name="display_resolution_hint">Vyberte rozlíšenie TV, ktoré Lobby používa na výber zdroja. Použite 4K, ak váš box hlási 1080p, ale výstup je 4K.</string>
     <string name="error_sign_in">znova sa prihláste do Stremia</string>
     <string name="error_response">neplatná odpoveď</string>
     <string name="error_missing">už nie je dostupné</string>
@@ -567,7 +567,7 @@
     <string name="filmography_empty">V katalógoch sa nenašli žiadne ďalšie tituly.</string>
     <string name="trailer_no_app">Žiadna aplikácia v tomto TV nedokáže prehrať ukážku. Nainštalujte YouTube.</string>
     <string name="catalog_incomplete">Niektoré katalógy sa nepodarilo načítať</string>
-    <string name="progress_saved_on_tv">Pokrok uložený v tomto TV. Alder sa ho pokúsi znova synchronizovať.</string>
+    <string name="progress_saved_on_tv">Pokrok uložený v tomto TV. Lobby sa ho pokúsi znova synchronizovať.</string>
     <string name="library_load_failed">Vašu knižnicu Stremio sa nepodarilo načítať</string>
     <string name="list_added_on">Pridané %1$s</string>
 </resources>
