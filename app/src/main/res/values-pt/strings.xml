@@ -339,6 +339,9 @@
     <string name="about_hint">O Alder é uma interface de TV para sua conta do Stremio.</string>
     <string name="about_desc">Uma interface de TV para sua conta do Stremio.</string>
     <string name="whats_new_hint">As mudanças da versão instalada nesta TV.</string>
+    <string name="performance">Desempenho</string>
+    <string name="performance_hint">Tempos de página medidos nesta TV, para diagnóstico.</string>
+    <string name="performance_empty">Nenhuma troca de página medida ainda.</string>
 
 
 

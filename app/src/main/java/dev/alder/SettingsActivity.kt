@@ -647,6 +647,9 @@ class SettingsActivity : Screen() {
                     choose("Alder", listOf(getString(R.string.action_ok)), getString(R.string.about_desc) + "\n\n" + getString(R.string.tmdb_notice)) {}
                 }
                 actionRow(getString(R.string.whats_new), getString(R.string.version, AppVersion.name(this)), getString(R.string.whats_new_hint)) { whatsNew() }
+                actionRow(getString(R.string.performance), Perf.summary(this), getString(R.string.performance_hint)) {
+                    choose(getString(R.string.performance), listOf(getString(R.string.action_ok)), Perf.details(this)) {}
+                }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }

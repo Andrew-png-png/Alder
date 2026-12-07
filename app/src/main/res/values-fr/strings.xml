@@ -339,6 +339,9 @@
     <string name="about_hint">Alder est une interface TV pour votre compte Stremio.</string>
     <string name="about_desc">Une interface TV pour votre compte Stremio.</string>
     <string name="whats_new_hint">Les modifications de la version installée sur ce téléviseur.</string>
+    <string name="performance">Performances</string>
+    <string name="performance_hint">Temps de page mesurés sur ce téléviseur, pour le dépannage.</string>
+    <string name="performance_empty">Aucun changement de page mesuré pour l\'instant.</string>
 
 
 

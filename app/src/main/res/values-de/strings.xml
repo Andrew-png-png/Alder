@@ -338,6 +338,9 @@
     <string name="about_hint">Alder ist eine TV-Oberfläche für dein Stremio-Konto.</string>
     <string name="about_desc">Eine TV-Oberfläche für dein Stremio-Konto.</string>
     <string name="whats_new_hint">Die Änderungen der Version auf diesem Fernseher.</string>
+    <string name="performance">Leistung</string>
+    <string name="performance_hint">Auf diesem Fernseher gemessene Seitenzeiten zur Fehlersuche.</string>
+    <string name="performance_empty">Noch keine Seitenwechsel gemessen.</string>
 
 
 

@@ -343,6 +343,9 @@
     <string name="about_hint">Alder واجهة تلفزيون لحسابك في Stremio.</string>
     <string name="about_desc">واجهة تلفزيون لحسابك في Stremio.</string>
     <string name="whats_new_hint">التغييرات في الإصدار المثبّت على هذا التلفزيون.</string>
+    <string name="performance">الأداء</string>
+    <string name="performance_hint">أزمنة الصفحات المقاسة على هذا التلفاز، لاستكشاف الأخطاء.</string>
+    <string name="performance_empty">لم يتم قياس أي تبديل للصفحات بعد.</string>
 
 
 

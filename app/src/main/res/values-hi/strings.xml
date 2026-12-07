@@ -338,6 +338,9 @@
     <string name="about_hint">Alder आपके Stremio खाते के लिए एक टीवी इंटरफ़ेस है।</string>
     <string name="about_desc">आपके Stremio खाते के लिए एक टीवी इंटरफ़ेस।</string>
     <string name="whats_new_hint">इस टीवी पर मौजूद वर्शन के बदलाव।</string>
+    <string name="performance">प्रदर्शन</string>
+    <string name="performance_hint">इस टीवी पर मापे गए पेज समय, समस्या-निवारण के लिए।</string>
+    <string name="performance_empty">अभी तक कोई पेज स्विच मापा नहीं गया।</string>
 
 
 

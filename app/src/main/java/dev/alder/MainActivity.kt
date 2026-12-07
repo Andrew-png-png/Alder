@@ -1656,7 +1656,9 @@ class MainActivity : Screen() {
                     val items = cw.map(::libraryItem)
                     if (items.isNotEmpty()) {
                         slot.addView(row(getString(R.string.row_continue), items.take(initialRowCards(false)), later(items), continueRow = true).view)
-                        android.util.Log.d("Alder", "page ${p.label}: Continue in ${android.os.SystemClock.uptimeMillis() - opened} ms")
+                        val took = android.os.SystemClock.uptimeMillis() - opened
+                        android.util.Log.d("Alder", "page ${p.label}: Continue in $took ms")
+                        Perf.note(this, p.label, "Continue", took)
                         startCinema(items.take(CINEMA_MAX))
                     } else if (inSlot && firstRow() == null) {
                         cancelBrowseHero()
@@ -2724,7 +2726,9 @@ class MainActivity : Screen() {
                 rowDrawListener = null
                 decor.postOnAnimation {
                     if (g == generation && !isDestroyed) {
-                        android.util.Log.d("Alder", "page $label: first row visible in ${android.os.SystemClock.uptimeMillis() - opened} ms")
+                        val took = android.os.SystemClock.uptimeMillis() - opened
+                        android.util.Log.d("Alder", "page $label: first row visible in $took ms")
+                        Perf.note(this@MainActivity, label, "first row", took)
                         if (g == 1) reportFullyDrawn()
                     }
                 }
