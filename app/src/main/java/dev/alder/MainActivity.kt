@@ -672,6 +672,7 @@ class MainActivity : Screen() {
 
     private var lastFeaturedHome = false
     private var lastHiddenRows: Set<String> = emptySet()
+    private var lastHeroRatingsKey: String? = null
 
     // Back from a title or the player: Continue Watching may have moved on, so this asks Stremio, not the disk. Only
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
@@ -708,7 +709,14 @@ class MainActivity : Screen() {
         background({ syncWatchProgress(key) }) {}
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
         // Back from Settings: the hero shows the ratings picked there (Letterboxd needs a redraw to ask for its score).
-        if (mode == Mode.BROWSE) heroItem?.let(::showHero)
+        // Only a changed pick redraws it: re-rendering on every return flashed the title and its art on the way back from
+        // a title, where the hero already shows them.
+        val ratingsKey = Settings.ratings(this) + "|" + Settings.mdblistKey(this)
+        if (mode == Mode.BROWSE && heroItem != null && ratingsKey != lastHeroRatingsKey) {
+            lastHeroRatingsKey = ratingsKey
+            showHero(heroItem!!)
+        }
+        lastHeroRatingsKey = ratingsKey
         // Back from Settings: badges follow the rule picked there.
         rows.forEach { row -> row.cards.forEach { card ->
             val item = (card.payload as? Item)?.takeIf { it.resume } ?: return@forEach
@@ -1299,7 +1307,17 @@ class MainActivity : Screen() {
 
     /** The focused title: its art across the screen, and logo, facts (and time left) and description top left. */
     private fun showHero(item: Item) {
-        val changed = heroItem !== item
+        val previous = heroItem
+        // A redraw after a visit here makes a fresh Item for the title already on screen; keep the art and words it was
+        // showing until the new copy brings its own, or the hero blanks and fades back in as the page returns.
+        val sameTitle = previous != null && previous !== item && previous.id == item.id && previous.type == item.type
+        if (sameTitle) {
+            if (item.logo == null) item.logo = previous.logo
+            if (item.art == null) item.art = previous.art
+            if (item.about.isBlank()) item.about = previous.about
+            if (item.facts.isEmpty()) item.facts = previous.facts
+        }
+        val changed = heroItem !== item && !sameTitle
         heroItem = item
         pageHeroes[page] = item
         if (page.isGrid) {

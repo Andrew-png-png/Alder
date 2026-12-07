@@ -136,6 +136,18 @@ class TimelineMarkersTest {
     }
 
     @Test
+    fun testSnapToChaptersReachesBackToTheFilesCut() {
+        // The encode's intro chapter starts 12 s before IntroDB's time: the pill gets that head start, not a late one.
+        val seg = IntroSegment("Skip intro", 90_000L, 180_000L)
+        val starts = listOf(0L, 78_000L, 180_000L)
+
+        val snapped = TimelineMarkers.snapToChapters(seg, starts)
+
+        assertEquals(78_000L, snapped.startMs)
+        assertEquals(180_000L, snapped.endMs)
+    }
+
+    @Test
     fun testSnapToChaptersKeepsPositiveLength() {
         val seg = IntroSegment("Skip intro", 74_000L, 80_000L)
         // The one chapter is after the start, so the start stays where IntroDB put it; only the end snaps.

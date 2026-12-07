@@ -167,9 +167,18 @@ class SearchActivity : Screen() {
 
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
         root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
-        // While typing, the same spot holds the title completions: click one to open it.
-        suggestBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
-        root.addView(suggestBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
+        // The title completions sit in a panel just above the TV keyboard, the way YouTube's search shows them. The
+        // activity resizes for the keyboard, so this bottom-anchored panel's edge is the keyboard's top edge.
+        suggestBox = column(Gravity.START).apply {
+            clipChildren = false
+            clipToPadding = false
+            visibility = View.GONE
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+            background = glassOver(this, 14, shade = FROST_DENSE)
+        }
+        root.addView(suggestBox, FrameLayout.LayoutParams(dp(520), -2, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = dp(PAD); bottomMargin = dp(18)
+        })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -227,6 +236,7 @@ class SearchActivity : Screen() {
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
                 main.removeCallbacks(suggestTyped)
+                renderSuggestions(emptyList()) // the keyboard's completions go with the keyboard; the results take over
                 hideKeyboard()
                 search(true)
             }
@@ -780,6 +790,7 @@ class SearchActivity : Screen() {
             setOnFocusChanged { has ->
                 dim(!has)
                 if (has) {
+                    renderSuggestions(emptyList()) // the remote is on the results now: the completions panel steps aside
                     (rail.scroller.parent as? View)?.let { group ->
                         resultsScroll.smoothScrollTo(0, group.top)
                     }

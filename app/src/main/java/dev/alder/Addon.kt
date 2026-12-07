@@ -141,8 +141,10 @@ class Addon(val descriptor: JSONObject) {
         require(query.isNotBlank())
         val catalogs = manifest.optJSONArray("catalogs").objects().filter(::supportsSearch)
             .distinctBy { it.optString("type") to it.optString("id") }
-        // A slow catalog is dropped rather than allowed to hold every title from this add-on back: Stremio streams rows.
-        val deadline = System.currentTimeMillis() + 3_000
+        // Each catalog request has its own 3 s bound; this wait must clear it or a second catalog on a cold connection
+        // (Cinemeta's series search after its movie one) was cancelled before it answered, and the first search for a
+        // title showed only its films until a second, warm search brought the shows.
+        val deadline = System.currentTimeMillis() + 4_500
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
             val searchUrl = "$path/search=${Uri.encode(query)}.json"

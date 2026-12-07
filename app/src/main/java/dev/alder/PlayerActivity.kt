@@ -1380,36 +1380,14 @@ class PlayerActivity : Screen() {
     private fun updateSpeedAvailability() {
         val live = isLive()
         val available = isSpeedAvailable(isTrailer = isTrailer, isLive = live)
-        if (::speedCell.isInitialized) {
-            if (!available && speedButton.isFocused) playPause.requestFocus()
-            speedCell.visibility = if (available) View.VISIBLE else View.GONE
-            speedButton.isEnabled = available
-            speedButton.isFocusable = available
-        }
         if (!available && (speed != 1f || player.playbackParameters.speed != 1f)) {
             val reopen = speed != 1f && selectedTrackPassesAudio() && player.isCurrentMediaItemSeekable && !live
             speed = 1f
             player.setPlaybackSpeed(1f)
-            if (::speedButton.isInitialized) {
-                speedButton.text = speedLabel(1f)
-                speedButton.setTextColor(TEXT)
-            }
             if (reopen) {
                 player.stop()
                 retryAudio(null, "Audio reopened for 1× playback")
             }
-        }
-    }
-
-    /** The speeds in the shared glass list, the one in use ticked and focused; picking one plays at it. */
-    private fun openSpeedMenu() {
-        if (!isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) return
-        val note = if (passthroughOut || (speed != 1f && selectedTrackPassesAudio()))
-            getString(R.string.player_speed_passthrough_note) else null
-        choose(getString(R.string.player_speed), SPEEDS.map(::speedLabel), message = note,
-            checked = SPEEDS.indexOf(speed), widthDp = 260) { i ->
-            applySpeed(SPEEDS[i])
-            showControls(speedButton) // focus back on the button, and the controls' hide timer starts again
         }
     }
 
@@ -1433,21 +1411,15 @@ class PlayerActivity : Screen() {
             }
             SpeedChangeAction.BLOCKED_UNSEEKABLE_PASSTHROUGH -> {
                 canSeek()
-                speedButton.text = speedLabel(speed)
-                speedButton.setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
                 return
             }
             SpeedChangeAction.APPLY_IN_PLACE -> {
-                speedButton.text = speedLabel(to)
-                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
                 if (to == speed) return
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
                 player.setPlaybackSpeed(speed)
             }
             SpeedChangeAction.REOPEN_AUDIO_AND_APPLY -> {
-                speedButton.text = speedLabel(to)
-                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
                 player.stop()
@@ -2052,7 +2024,7 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(skipTask)
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
-        // Offer the skip a little before IntroDB's start: community timings often run seconds late on a given encode.
+        // The chapter snap already starts the segment at the encode's own cut; a small hedge covers timings that run late.
         val now = segments.firstOrNull { position >= it.startMs - SKIP_LEAD && position < it.endMs - 1_000 && it !in skipped }
         if (now == null || shown || info.visibility == View.VISIBLE) skip.visibility = View.GONE
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
@@ -2076,8 +2048,6 @@ class PlayerActivity : Screen() {
     private lateinit var length: TextView
     private lateinit var playPause: TextView
     private lateinit var audioButton: TextView
-    private lateinit var speedButton: TextView
-    private lateinit var speedCell: FrameLayout
     private lateinit var episodesButton: TextView
     private lateinit var episodesCell: FrameLayout
     private lateinit var trackStatus: TextView // "English  ·  Spanish subtitles", under the bar whenever the controls are up
@@ -2244,31 +2214,17 @@ class PlayerActivity : Screen() {
 
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { openOptions() }
         val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_layers) { changeStream() }
-        // Shows the speed itself rather than an icon; OK opens the list of speeds above it.
-        speedButton = button(getString(R.string.player_speed), 0) { openSpeedMenu() }.apply {
-            text = speedLabel(speed)
-            textSize = SMALL
-            typeface = text("", SMALL, bold = true).typeface // Screen.fonts is private
-            setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
-            maxLines = 1
-            includeFontPadding = false
-            setPadding(dp(2), 0, dp(2), 0)
-            if (android.os.Build.VERSION.SDK_INT >= 26) {
-                setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-            }
-        }
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
             if (player.playWhenReady) player.pause() else player.play()
         }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
-        episodesButton = button(getString(R.string.action_episodes), R.drawable.ic_layers) { openEpisodes() }
+        episodesButton = button(getString(R.string.action_episodes), R.drawable.ic_episodes) { openEpisodes() }
         val infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {
             closeOptions()
             openInfo()
         }
         nextCell = buttonCell(nextButton).apply { visibility = View.GONE }
         episodesCell = buttonCell(episodesButton).apply { visibility = if (episodic) View.VISIBLE else View.GONE }
-        speedCell = buttonCell(speedButton)
         val buttons = LinearLayout(this).apply {
             clipChildren = false // a focused button's label is wider than its cell
             clipToPadding = false
@@ -2290,14 +2246,13 @@ class PlayerActivity : Screen() {
                     gravity = Gravity.START or Gravity.TOP
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginStart = dp(10) })
-                    addView(speedCell)
                     addView(episodesCell)
                     addView(nextCell)
                     addView(buttonCell(infoButton))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        for (button in listOf(streamButton, audioButton, speedButton, episodesButton, playPause, nextButton, infoButton))
+        for (button in listOf(streamButton, audioButton, episodesButton, playPause, nextButton, infoButton))
             button.nextFocusUpId = bar.id
         playPause.id = View.generateViewId()
         bar.nextFocusDownId = playPause.id
@@ -3396,6 +3351,16 @@ class PlayerActivity : Screen() {
         }
 
         // Sync & Style tab setup
+        // Playback speed lives here, not on the control bar: the bar keeps only the buttons used while watching.
+        if (isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) {
+            syncPanel.addView(caps(R.string.player_speed, TEXT_3), wrap().apply { bottomMargin = dp(4) })
+            syncPanel.addView(pillRow(SPEEDS.map { it to speedLabel(it) }, speed) { applySpeed(it) },
+                LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(10) })
+            // Away from 1x a passthrough track is reopened as PCM, which can change how it sounds; say so here.
+            if (passthroughOut || (speed != 1f && selectedTrackPassesAudio()))
+                syncPanel.addView(text(R.string.player_speed_passthrough_note, SMALL, color = TEXT_3),
+                    wrap().apply { bottomMargin = dp(10) })
+        }
         fun timingHeading(delay: Long) = getString(R.string.subtitle_timing_heading, timing(delay))
         val timingHeader = caps(timingHeading(subDelay), TUNGSTEN)
         syncTimingHeader = timingHeader
@@ -3705,7 +3670,7 @@ class PlayerActivity : Screen() {
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
         const val SKIP_SHOWN = 10_000L // ms the Skip intro pill stays, as in NuvioTV
-        const val SKIP_LEAD = 12_000L // ms before IntroDB's start the pill appears (timings run late on some encodes)
+        const val SKIP_LEAD = 3_000L // ms before the (chapter-snapped) start the pill appears; a longer blind lead showed it mid-scene
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under

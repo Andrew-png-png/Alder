@@ -71,13 +71,19 @@ object TimelineMarkers {
     /**
      * IntroDB times describe the episode as aired; an encode's chapters mark where its own intro begins and ends.
      * The end edge snaps to the nearest chapter (that is the jump target). The start only ever moves *backwards*:
-     * snapping it forward to a later chapter makes the Skip pill appear after the intro already began.
+     * snapping it forward to a later chapter makes the Skip pill appear after the intro already began. It reaches
+     * further back than the end edge, so a cold open chapter before IntroDB's time gives the pill a head start.
      */
-    fun snapToChapters(segment: IntroSegment, chapterStarts: List<Long>, toleranceMs: Long = 8_000L): IntroSegment {
-        fun nearestAtOrBefore(to: Long) =
-            chapterStarts.filter { it <= to }.maxOrNull()?.takeIf { to - it <= toleranceMs }
+    fun snapToChapters(
+        segment: IntroSegment,
+        chapterStarts: List<Long>,
+        toleranceMs: Long = 8_000L,
+        startToleranceMs: Long = 15_000L,
+    ): IntroSegment {
+        fun nearestAtOrBefore(to: Long, within: Long) =
+            chapterStarts.filter { it <= to }.maxOrNull()?.takeIf { to - it <= within }
         fun nearest(to: Long) = chapterStarts.minByOrNull { abs(it - to) }?.takeIf { abs(it - to) <= toleranceMs }
-        val start = nearestAtOrBefore(segment.startMs) ?: segment.startMs
+        val start = nearestAtOrBefore(segment.startMs, startToleranceMs) ?: segment.startMs
         val end = nearest(segment.endMs) ?: segment.endMs
         return if (end > start && (start != segment.startMs || end != segment.endMs)) {
             IntroSegment(segment.label, start, end)

@@ -208,6 +208,8 @@ class DetailsActivity : Screen() {
     private var similarOpen = false
     private var infoOpen = false
     private var heroNeedsRefresh = false
+    private var heroShownKey: String? = null // what the hero is showing now: an identical late answer must not rebuild it
+    private var pendingPlayAt = 0L // OK pressed before the title was ready: the click still counts when it is
 
     private fun overlays() = DetailsOverlayState(guideOpen, infoOpen, similarOpen, filmographyOpen)
 
@@ -417,6 +419,14 @@ class DetailsActivity : Screen() {
         preferredFocus: HeroFocusState? = null,
     ) {
         heroNeedsRefresh = false
+        val key = heroKey(m, failure)
+        if (key == heroShownKey && hero.childCount > 0) {
+            // A late answer (cast, trailer, rating, the library row) that leaves everything the hero shows the same:
+            // keep it in place. Rebuilding here flashed the logo and made the title and description jump on entry.
+            preferredFocus?.let { restoreHeroFocus(heroFocusView(it)) }
+            return
+        }
+        heroShownKey = key
         val savedFocus = preferredFocus ?: captureHeroFocus() ?: HeroFocusState(HeroControlFocus.PLAY)
         castChips.clear()
         castStripSlot = null
@@ -498,6 +508,28 @@ class DetailsActivity : Screen() {
             )
             restoreHeroFocus(heroFocusView(resolved))
         }
+        if (m != null && pendingPlayAt > 0) {
+            // OK pressed while the page was still loading: a quick tap on a Continue Watching show must not be lost.
+            val fresh = System.currentTimeMillis() - pendingPlayAt < 1_500
+            pendingPlayAt = 0
+            if (fresh && ::playButton.isInitialized && !anyOverlayOpen()) playButton.performClick()
+        }
+    }
+
+    /** Everything showHero paints, apart from focus: art, name, facts, description, cast, trailers and the watch row. */
+    private fun heroKey(m: Meta?, failure: Failure?): String {
+        if (m == null) return "none|${failure?.name.orEmpty()}"
+        val state = item?.optJSONObject("state")
+        return listOf(
+            m.id, m.name, m.logo.orEmpty(), m.background.orEmpty(), m.description.orEmpty(),
+            m.year.orEmpty(), m.runtime.orEmpty(), m.rating.orEmpty(), m.certification.orEmpty(),
+            m.genres.joinToString(","), m.videos.size.toString(),
+            (m.trailerStreams.isNotEmpty() || m.trailerYtId != null).toString(),
+            imdbTrailers.size.toString(), richCast.size.toString(), m.castMembers.size.toString(),
+            letterboxdScore.orEmpty(), certificate.orEmpty(),
+            state?.text("video_id").orEmpty(), state?.optLong("timeOffset").toString(),
+            state?.optLong("duration").toString(), state?.optInt("flaggedWatched").toString(),
+        ).joinToString("|")
     }
 
     /** Where you are, then the main action and three small glass controls. */
@@ -1750,6 +1782,12 @@ class DetailsActivity : Screen() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
+            // The hero is not up yet: hold the OK press and act on it the moment the title can open, so a fast
+            // Continue on a show in Continue Watching is not swallowed by the loading screen.
+            if (meta == null && event.repeatCount == 0 && !anyOverlayOpen() &&
+                (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER)) {
+                pendingPlayAt = System.currentTimeMillis()
+            }
             if (event.keyCode == KeyEvent.KEYCODE_BACK && resolvingStreams != null) {
                 cancelStreamResolution()
                 return true
