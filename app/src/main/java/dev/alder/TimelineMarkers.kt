@@ -68,6 +68,19 @@ object TimelineMarkers {
         return result
     }
 
+    /**
+     * IntroDB times describe the episode as aired; an encode's chapters mark where its own intro begins and ends.
+     * When a segment edge is within [toleranceMs] of a chapter start, the file's cut wins.
+     */
+    fun snapToChapters(segment: IntroSegment, chapterStarts: List<Long>, toleranceMs: Long = 8_000L): IntroSegment {
+        fun nearest(to: Long) = chapterStarts.minByOrNull { abs(it - to) }?.takeIf { abs(it - to) <= toleranceMs }
+        val start = nearest(segment.startMs) ?: segment.startMs
+        val end = nearest(segment.endMs) ?: segment.endMs
+        return if (end > start && (start != segment.startMs || end != segment.endMs)) {
+            IntroSegment(segment.label, start, end)
+        } else segment
+    }
+
     /** Finds the marker currently spanning [timeMs]. */
     fun findCurrent(markers: List<Marker>, timeMs: Long): Marker? {
         if (markers.isEmpty()) return null

@@ -551,6 +551,7 @@ class PlayerActivity : Screen() {
         }
         if (!isTrailer) fetchSegments()
         options = FrameLayout(this).apply { visibility = View.GONE }
+        info = buildInfo()
         val (bArt, bShade) = buildBackdrop()
         backdropArt = bArt
         backdropShade = bShade
@@ -561,6 +562,7 @@ class PlayerActivity : Screen() {
             addView(pausedShade, FrameLayout.LayoutParams(-1, -1))
             addView(controls, FrameLayout.LayoutParams(-1, -1))
             addView(options, FrameLayout.LayoutParams(-1, -1))
+            addView(info, FrameLayout.LayoutParams(-1, -1))
             addView(loading, FrameLayout.LayoutParams(-1, -1))
             addView(stallPanel, FrameLayout.LayoutParams(-1, -1))
             addView(upNextPanel, FrameLayout.LayoutParams(-1, -1))
@@ -991,6 +993,57 @@ class PlayerActivity : Screen() {
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         }
         addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+    }
+
+    /** The Info key's card: name, facts and synopsis over the running picture instead of leaving the player. */
+    private fun buildInfo(): FrameLayout = FrameLayout(this).apply {
+        visibility = View.GONE
+        isClickable = true // a tap on the scrim goes nowhere
+        addView(View(context).apply { setBackgroundColor(0xE6000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
+        infoTitle = text("", SERIF_TITLE, serif = true).onArt().apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        infoSub = text("", SMALL, color = TEXT_2).onArt()
+        infoFacts = text("", SMALL, color = TEXT_2).onArt()
+        infoAbout = text("", BODY, color = TEXT).onArt().apply {
+            maxLines = 7
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        val card = column(Gravity.START).apply {
+            setPadding(dp(30), dp(26), dp(30), dp(26))
+            background = glass(18)
+            addView(infoTitle)
+            addView(infoSub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+            addView(infoFacts, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+            addView(infoAbout, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+        }
+        addView(card, FrameLayout.LayoutParams(dp(760), -2, Gravity.CENTER).apply { setMargins(dp(PAD), 0, dp(PAD), 0) })
+    }
+
+    private fun openInfo() {
+        hideControls(force = true)
+        val m = meta
+        infoTitle.text = pauseTitle.text
+        infoSub.text = subtitle.text
+        val facts = listOfNotNull(
+            m?.year?.takeIf { it != infoSub.text.toString() },
+            m?.runtime,
+            m?.genres?.joinToString(" · ")?.takeIf { it.isNotBlank() },
+            m?.rating?.let { "IMDb $it" },
+        ).filter { it.isNotBlank() }.joinToString("   ")
+        infoFacts.text = facts
+        infoFacts.visibility = if (facts.isBlank()) View.GONE else View.VISIBLE
+        val episode = if (isTrailer) null else m?.videos?.firstOrNull { it.id == videoId }
+        val about = episode?.overview?.takeIf { it.isNotBlank() } ?: m?.description.orEmpty()
+        infoAbout.text = about
+        infoAbout.visibility = if (about.isBlank()) View.GONE else View.VISIBLE
+        info.visibility = View.VISIBLE
+        skip.visibility = View.GONE
+    }
+
+    private fun closeInfo() {
+        info.visibility = View.GONE
     }
 
     private fun showLoading(message: String) {
@@ -1751,6 +1804,15 @@ class PlayerActivity : Screen() {
             KeyEvent.KEYCODE_MEDIA_PAUSE -> { if (down) player.pause(); return true }
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { if (down) { showControls(bar); scrub(SKIP) }; return true }
             KeyEvent.KEYCODE_MEDIA_REWIND -> { if (down) { showControls(bar); scrub(-SKIP) }; return true }
+            KeyEvent.KEYCODE_INFO -> {
+                if (down) { if (info.visibility == View.VISIBLE) closeInfo() else openInfo() }
+                return true
+            }
+        }
+        // Info is a card over the film: any key other than closing it goes nowhere.
+        if (info.visibility == View.VISIBLE) {
+            if (event.keyCode == KeyEvent.KEYCODE_BACK && !down) closeInfo()
+            return true
         }
         if (options.visibility == View.VISIBLE) {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
@@ -1799,6 +1861,11 @@ class PlayerActivity : Screen() {
     // ponytail: shows with IMDb ids only (anime episode ids under an IMDb show count); anime with no IMDb id
     // (AniSkip by MAL id) and films' credits aren't asked for.
     private lateinit var skip: TextView
+    private lateinit var info: FrameLayout
+    private lateinit var infoTitle: TextView
+    private lateinit var infoSub: TextView
+    private lateinit var infoFacts: TextView
+    private lateinit var infoAbout: TextView
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
@@ -1845,9 +1912,10 @@ class PlayerActivity : Screen() {
         } else {
             // Reject zero-second starts from IntroDB if file has chapters indicating a later start or cold open
             val hasColdOpenChapter = mkvChapters.any { it.startMs in 1L..120_000L }
+            val chapterStarts = mkvChapters.map { it.startMs }
             segments = introDbSegments.filterNot { seg ->
                 seg.startMs == 0L && hasColdOpenChapter
-            }
+            }.map { TimelineMarkers.snapToChapters(it, chapterStarts) }
             outroAt = introDbOutroAt
         }
         updateMarkers()
@@ -1865,7 +1933,7 @@ class PlayerActivity : Screen() {
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
         val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
-        if (now == null || shown) skip.visibility = View.GONE
+        if (now == null || shown || info.visibility == View.VISIBLE) skip.visibility = View.GONE
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
             skip.tag = now
@@ -2071,13 +2139,8 @@ class PlayerActivity : Screen() {
         }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
         val infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {
-            startActivity(Intent(this, DetailsActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra("type", type).putExtra("id", metaId)
-                .putExtra("name", intent.getStringExtra("name"))
-                .putExtra("poster", intent.getStringExtra("poster"))
-                .putExtra("background", intent.getStringExtra("background")))
-            finish()
+            closeOptions()
+            openInfo()
         }
         nextCell = buttonCell(nextButton).apply { visibility = View.GONE }
         speedCell = buttonCell(speedButton)

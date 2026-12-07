@@ -102,4 +102,31 @@ class TimelineMarkersTest {
         assertEquals(0L, TimelineMarkers.findPrev(markers, 100_500L)?.timeMs)
         assertEquals(0L, TimelineMarkers.findPrev(markers, 0L)?.timeMs)
     }
+
+    @Test
+    fun testSnapToChaptersMovesNearEdges() {
+        val seg = IntroSegment("Skip intro", 75_000L, 168_000L)
+        val starts = listOf(0L, 72_000L, 160_000L, 600_000L)
+
+        val snapped = TimelineMarkers.snapToChapters(seg, starts)
+
+        assertEquals(72_000L, snapped.startMs)
+        assertEquals(160_000L, snapped.endMs)
+        assertEquals("Skip intro", snapped.label)
+    }
+
+    @Test
+    fun testSnapToChaptersLeavesFarEdgesAlone() {
+        val seg = IntroSegment("Skip recap", 30_000L, 90_000L)
+        val starts = listOf(0L, 60_000L, 600_000L) // 30 s and 30 s away from any chapter start
+
+        assertEquals(seg, TimelineMarkers.snapToChapters(seg, starts))
+    }
+
+    @Test
+    fun testSnapToChaptersKeepsPositiveLength() {
+        val seg = IntroSegment("Skip intro", 74_000L, 80_000L)
+        // Both edges nearest 76 s: snapping both would make a zero-length segment, so the original stays.
+        assertEquals(seg, TimelineMarkers.snapToChapters(seg, listOf(76_000L)))
+    }
 }
