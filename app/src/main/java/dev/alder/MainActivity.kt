@@ -137,6 +137,10 @@ internal fun initialRowCards(wide: Boolean): Int = if (wide) WIDE_ROW_START_CARD
 internal fun shouldSkipRepeat(held: Boolean, wide: Boolean, repeatCount: Int): Boolean =
     wide && held && repeatCount % 2 != 0
 
+/** The first press moves at once; a held remote walks the rows at most once every 200 ms. */
+internal fun rowHoldAllows(repeatCount: Int, sinceLastMs: Long): Boolean =
+    repeatCount == 0 || sinceLastMs >= 200L
+
 internal fun rowGlideDuration(held: Boolean, wide: Boolean, repeatDelay: Long): Long =
     if (held) repeatDelay * (if (wide) 2 else 1) else 200L
 
@@ -688,6 +692,7 @@ class MainActivity : Screen() {
 
     private var refreshLibrary: (() -> Unit)? = null // the open page's library rows (Home, Library), asked again
     private var last: View? = null // where the remote last was in the rows
+    private var lastRowMove = 0L // when a held Up/Down last stepped a row
 
     override fun onResume() {
         super.onResume()
@@ -791,6 +796,9 @@ class MainActivity : Screen() {
         }
         if (event.action == KeyEvent.ACTION_DOWN && scroller.hasFocus() && mode == Mode.BROWSE &&
             (event.keyCode == KeyEvent.KEYCODE_DPAD_UP || event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (!rowHoldAllows(event.repeatCount, now - lastRowMove)) return true
+            lastRowMove = now
             val ordered = rows.filter { it.view.isAttachedToWindow }.sortedBy { offsetIn(it.view) }
             val at = ordered.indexOfFirst { r -> currentFocus?.let { isInside(it, r.view) } == true }
             if (at >= 0) {
@@ -850,6 +858,7 @@ class MainActivity : Screen() {
 
         // The profile: a small round avatar on the margin. OK opens a small menu (switch profile, settings).
         val avatar = text(profile.name.take(1).uppercase(), SMALL, bold = true, color = TUNGSTEN).apply {
+            id = View.generateViewId()
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
             val rest = glassOver(this, 20)
@@ -863,6 +872,7 @@ class MainActivity : Screen() {
             setOnFocusChangeListener { _, has -> style(has) }
             setOnClickListener { profileMenu() }
         }
+        avatarView = avatar
         val dot = View(this).apply {
             background = rounded(TUNGSTEN, 4)
             elevation = dp(4).toFloat()
@@ -916,6 +926,7 @@ class MainActivity : Screen() {
 
     private var lastAddons: List<Addon> = emptyList()
     private lateinit var navBar: LinearLayout
+    private var avatarView: View? = null
 
     /** A page's name in the top bar; OK on it opens it, or goes down into it when it's already open. */
     private fun navItem(p: Page) = text(pageName(p), BODY).apply {
@@ -977,6 +988,21 @@ class MainActivity : Screen() {
         }
         navItems.forEach { (p, item) ->
             if (p != Page.HOME) item.visibility = if ((p.tabId in order && Settings.tabShown(this, p.tabId)) || p == page) View.VISIBLE else View.GONE
+        }
+        clampHeaderFocus()
+    }
+
+    /** Left/Right stay in the top bar (avatar, every visible tab, and back); they never fall into the rows. */
+    private fun clampHeaderFocus() {
+        val chain = mutableListOf<View>()
+        avatarView?.let(chain::add)
+        for (i in 0 until navBar.childCount) {
+            navBar.getChildAt(i).takeIf { it.visibility == View.VISIBLE }?.let(chain::add)
+        }
+        chain.forEach { if (it.id == View.NO_ID) it.id = View.generateViewId() }
+        chain.forEachIndexed { i, view ->
+            view.nextFocusLeftId = chain.getOrNull(i - 1)?.id ?: view.id
+            view.nextFocusRightId = chain.getOrNull(i + 1)?.id ?: view.id
         }
     }
 
