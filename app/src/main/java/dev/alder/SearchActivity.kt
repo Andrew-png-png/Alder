@@ -94,6 +94,10 @@ class SearchActivity : Screen() {
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
     private val typed = Runnable { search(false) }
+    private val suggestTyped = Runnable { fetchSuggestions() }
+    private var suggestRequest = 0
+    private lateinit var suggestBox: LinearLayout
+    private val bottomKeys = mutableListOf<View>()
     override val backdrop get() = art
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -188,6 +192,9 @@ class SearchActivity : Screen() {
 
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
         root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
+        // While typing, the same spot under the keyboard holds the quickest title matches: click one to open it.
+        suggestBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
+        root.addView(suggestBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -246,10 +253,14 @@ class SearchActivity : Screen() {
                 searchTasks.clear()
                 main.removeCallbacks(typed)
                 main.postDelayed(typed, TYPING_PAUSE)
+                main.removeCallbacks(suggestTyped)
+                if (!s.isNullOrEmpty()) main.postDelayed(suggestTyped, SUGGEST_PAUSE)
+                else renderSuggestions(emptyList())
             }
         })
         input.setOnEditorActionListener { _, _, _ ->
             main.removeCallbacks(typed)
+            main.removeCallbacks(suggestTyped)
             search(true)
             true
         }
@@ -456,6 +467,8 @@ class SearchActivity : Screen() {
         val r2 = rows[2]
         val r3 = rows[3]
         val r4 = rows[4]
+        bottomKeys.clear()
+        bottomKeys += r4
         r0.forEachIndexed { i, v ->
             v.nextFocusUpId = input.id
             v.nextFocusDownId = r1[(i * r1.size) / r0.size].id
@@ -485,6 +498,7 @@ class SearchActivity : Screen() {
             input.setText(spoken)
             input.setSelection(spoken.length)
             main.removeCallbacks(typed)
+            main.removeCallbacks(suggestTyped)
             search(true)
         }
     }
@@ -686,6 +700,72 @@ class SearchActivity : Screen() {
         return card
     }
 
+    private fun openTitle(meta: Meta) {
+        val query = input.text.toString().trim()
+        if (query.isNotEmpty()) remember(query)
+        startActivity(Intent(this, DetailsActivity::class.java)
+            .putExtra("type", meta.type).putExtra("id", meta.id).putExtra("name", meta.name)
+            .putExtra("poster", meta.poster).putExtra("background", meta.background))
+    }
+
+    /** The quickest title matches for what's typed, from the metadata provider only: one fast source, not every add-on. */
+    private fun fetchSuggestions() {
+        val query = input.text.toString().trim()
+        val token = ++suggestRequest
+        if (query.length < 2) { renderSuggestions(emptyList()); return }
+        background({
+            val addons = runCatching {
+                Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
+            }.getOrDefault(emptyList())
+            val source = addons.firstOrNull { it.id == "com.linvo.cinemeta" }
+                ?: addons.firstOrNull { !it.providesStreams }
+                ?: addons.firstOrNull()
+            source?.suggest(query).orEmpty()
+        }) { answer ->
+            if (token != suggestRequest || isDestroyed) return@background
+            val list = rankSearchTitles(answer.getOrDefault(emptyList()), query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                .filter { it.type == "movie" || it.type == "series" }
+                .distinctBy { it.id }
+                .take(SUGGESTIONS)
+            renderSuggestions(list)
+        }
+    }
+
+    private fun renderSuggestions(list: List<Meta>) {
+        suggestBox.removeAllViews()
+        if (list.isEmpty()) {
+            suggestBox.visibility = View.GONE
+            recentBox.visibility = if (input.text.isNullOrEmpty()) View.VISIBLE else View.GONE
+            bottomKeys.forEach { it.nextFocusDownId = View.NO_ID }
+            return
+        }
+        recentBox.visibility = View.GONE
+        suggestBox.visibility = View.VISIBLE
+        val rows = list.map { meta ->
+            text((meta.name + (meta.year?.let { "$DOT${it.take(4)}" } ?: "")), BODY, color = TEXT_2).apply {
+                id = View.generateViewId()
+                isFocusable = true
+                ellipsize = TextUtils.TruncateAt.END
+                maxLines = 1
+                setPadding(dp(10), dp(7), dp(10), dp(7))
+                setOnFocusChangeListener { _, has ->
+                    background = if (has) glass(10, true) else null
+                    setTextColor(if (has) TEXT else TEXT_2)
+                    if (has) show(meta)
+                }
+                setOnClickListener { openTitle(meta) }
+            }.also {
+                suggestBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            }
+        }
+        rows.forEachIndexed { i, row ->
+            row.nextFocusUpId = if (i == 0) (lastKeyboardFocus ?: firstKey)?.id ?: View.NO_ID else rows[i - 1].id
+            row.nextFocusDownId = if (i == rows.lastIndex) View.NO_ID else rows[i + 1].id
+        }
+        // Down from the keyboard's bottom row lands on the first suggestion.
+        bottomKeys.forEach { it.nextFocusDownId = rows.first().id }
+    }
+
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
         val query = input.text.toString().trim()
         val token = ++request
@@ -755,6 +835,8 @@ class SearchActivity : Screen() {
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                    // Real titles (IMDb ids) first: a file from a share add-on never pushes a film below the fold.
+                    .sortedByDescending { it.id.startsWith("tt") }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
@@ -887,11 +969,7 @@ class SearchActivity : Screen() {
                 } else caption.visibility = View.INVISIBLE
             }
             setOnClickListener {
-                val query = input.text.toString().trim()
-                if (query.isNotEmpty()) remember(query)
-                startActivity(Intent(this@SearchActivity, DetailsActivity::class.java)
-                    .putExtra("type", meta.type).putExtra("id", meta.id).putExtra("name", meta.name)
-                    .putExtra("poster", meta.poster).putExtra("background", meta.background))
+                openTitle(meta)
             }
             if (firstInRow) setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
@@ -963,7 +1041,9 @@ class SearchActivity : Screen() {
     private companion object {
         const val RECENT = 4
         const val PER_TYPE = 12
-        const val TYPING_PAUSE = 500L
+        const val SUGGESTIONS = 5
+        const val SUGGEST_PAUSE = 200L
+        const val TYPING_PAUSE = 350L
         const val SEARCH_WAIT = 6000L
         const val VOICE_REQUEST = 101
         val searchPool = Images.newestFirst(8)

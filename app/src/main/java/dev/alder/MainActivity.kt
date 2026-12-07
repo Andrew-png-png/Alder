@@ -341,22 +341,10 @@ class MainActivity : Screen() {
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
         val fill = Paint(Paint.FILTER_BITMAP_FLAG)
-        if (src.width * 1.2f < src.height) {
-            // Vertical art where a wide one is missing (an anime poster, say): a soft fill of the same picture behind,
-            // the sharp poster whole in the middle, instead of a blown-up crop that reads as stretched.
-            Images.frost(src, 160).also { soft ->
-                canvas.drawBitmap(soft, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), fill)
-                soft.recycle()
-            }
-            val scale = h / src.height.toFloat()
-            val dw = src.width * scale
-            canvas.drawBitmap(src, null, RectF((w - dw) / 2, 0f, (w + dw) / 2, h.toFloat()), fill)
-        } else {
-            val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
-            val dw = src.width * scale
-            val dh = src.height * scale
-            canvas.drawBitmap(src, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), fill)
-        }
+        val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
+        val dw = src.width * scale
+        val dh = src.height * scale
+        canvas.drawBitmap(src, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), fill)
         val bright = samplePixels(src, 16, 24)?.let { brightLeft(it, 16) } ?: false
         shade(canvas, w, h, bright)
         src.recycle()
@@ -1105,11 +1093,11 @@ class MainActivity : Screen() {
     }
 
     /**
-     * What fills the screen behind [item]: its art; once it's certain there's none, a live channel's logo as a colour
-     * wash, or else the poster (a poster cropped to the screen is blurry and half a face, so only as a last resort).
+     * What fills the screen behind [item]: its wide art; a live channel with none gets its logo as a colour wash. A
+     * portrait poster is never blown up across the screen: the previous art stays until this title has a backdrop.
      */
     private fun backdropOf(item: Item): Pair<String, Images.Look>? = item.art?.let { it to shaded }
-        ?: item.poster?.takeIf { item.settled }?.let { it to if (item.live) washed else shaded }
+        ?: item.poster?.takeIf { item.settled && item.live }?.let { it to washed }
 
     /** A live channel with no pictures at all: the plain dark base, rather than the last title's art staying on. */
     private fun clearArt() {

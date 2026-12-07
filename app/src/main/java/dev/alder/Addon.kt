@@ -112,16 +112,34 @@ class Addon(val descriptor: JSONObject) {
         titles
     }
 
+    /** A catalog its manifest marks as searchable by `search` alone. */
+    private fun supportsSearch(c: JSONObject): Boolean =
+        c.optString("type") in listOf("movie", "series") &&
+            "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
+                c.optJSONArray("extra").objects().map { it.optString("name") }) &&
+            c.optJSONArray("extraRequired").strings().all { it == "search" } &&
+            c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
+
+    /**
+     * The first titles that answer [query], for the field's autocomplete: search catalogs only, no translation and
+     * short timeouts, because a suggestion is worth nothing if it arrives after the next letter.
+     */
+    fun suggest(query: String): List<Meta> = manifest.optJSONArray("catalogs").objects()
+        .filter(::supportsSearch)
+        .distinctBy { it.optString("type") to it.optString("id") }
+        .take(2)
+        .mapNotNull { c ->
+            runCatching {
+                val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
+                JSONObject(Http.get("$path/search=${Uri.encode(query)}.json", timeoutMs = 2_500, strict = true))
+                    .getJSONArray("metas").objects().metas()
+            }.getOrNull()
+        }
+        .flatten()
+
     internal fun searchCatalogs(query: String): Pair<List<Meta>, Throwable?> {
         require(query.isNotBlank())
-        val catalogs = manifest.optJSONArray("catalogs").objects()
-            .filter { c ->
-                c.optString("type") in listOf("movie", "series") &&
-                    "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
-                        c.optJSONArray("extra").objects().map { it.optString("name") }) &&
-                    c.optJSONArray("extraRequired").strings().all { it == "search" } &&
-                    c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
-            }
+        val catalogs = manifest.optJSONArray("catalogs").objects().filter(::supportsSearch)
             .distinctBy { it.optString("type") to it.optString("id") }
         val deadline = System.currentTimeMillis() + 5_000
         fun fetch(c: JSONObject): List<Meta> {

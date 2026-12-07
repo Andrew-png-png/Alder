@@ -181,10 +181,6 @@ class DetailsActivity : Screen() {
     private lateinit var root: FrameLayout
     private lateinit var hero: FrameLayout
     private lateinit var heroArt: ImageView
-    /** Poster standing in for missing wide art shows whole over a soft fill, never stretched. */
-    private val coverLook by lazy {
-        Images.wide(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels)
-    }
     private lateinit var guide: FrameLayout
     private lateinit var guideRows: LinearLayout
     private lateinit var seasonStrip: LinearLayout
@@ -261,7 +257,8 @@ class DetailsActivity : Screen() {
         setWindowed(root, heroArt)
 
         // The art arrives: a touch close, settling back as the page opens (a transform only, no redraw of the art).
-        (initialArt ?: poster)?.let { Images.load(it, heroArt, artWidth, urgent = true, look = coverLook) {
+        // A portrait poster is never stretched across the page: without wide art, the page opens on its dark base.
+        initialArt?.let { Images.load(it, heroArt, artWidth, urgent = true) {
             heroArt.alpha = 1f; heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
             heroArt.enter(ART_MS).scaleX(1f).scaleY(1f).start()
             refrost()
@@ -269,8 +266,8 @@ class DetailsActivity : Screen() {
 
         fun show(m: Meta) {
             meta = m
-            val art = m.background ?: initialArt ?: poster
-            if (heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true, look = coverLook) {
+            val art = m.background ?: initialArt
+            if (art != null && heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
                 heroArt.enter().alpha(1f).start()
                 refrost()
             }
