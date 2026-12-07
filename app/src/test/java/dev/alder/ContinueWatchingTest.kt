@@ -84,6 +84,21 @@ class ContinueWatchingTest {
         assertEquals(0, Library.newEpisodeCount("series", false, setOf("s:1:1"), long, "aired", "2026-01-01T00:00:00Z", isAired))
     }
 
+    @Test
+    fun posterBadgeSkipsSeriesThatCannotHaveACount() {
+        val videos = listOf(Video("s:1:1", "Pilot", 1, 1, null, null, "2026-01-01"))
+        val series = Library.newItem("s", "series", "S", null).apply { state.put("watched", "not a bitfield") }
+        val movie = Library.newItem("m", "movie", "M", null).apply { state.put("watched", "not a bitfield") }
+        val muted = Library.newItem("n", "series", "N", null).apply {
+            state.put("noNotif", true).put("watched", "not a bitfield")
+        }
+        val isAired: (String?) -> Boolean = { true }
+
+        assertEquals(0, Library.newEpisodeCount(series, videos, "off", isAired))
+        assertEquals(0, Library.newEpisodeCount(movie, videos, "season", isAired))
+        assertEquals(0, Library.newEpisodeCount(muted, videos, "aired", isAired))
+    }
+
     private fun entry(id: String, type: String, offset: Long, duration: Long) =
         Library.newItem(id, type, id, null).apply {
             state.put("lastWatched", "2026-11-12T12:00:00.000Z")

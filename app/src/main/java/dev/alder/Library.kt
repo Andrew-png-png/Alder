@@ -281,9 +281,13 @@ object Library {
      * - `season`: aired episodes left in the season of the next unwatched episode, so a long show never shows +200.
      * - `off`: always 0.
      */
-    fun newEpisodeCount(item: JSONObject, videos: List<Video>, mode: String, isAired: (String?) -> Boolean): Int =
-        newEpisodeCount(item.optString("type"), item.state.optBoolean("noNotif"), watched(item, videos), videos, mode,
+    fun newEpisodeCount(item: JSONObject, videos: List<Video>, mode: String, isAired: (String?) -> Boolean): Int {
+        val type = item.optString("type")
+        // Answered 0 before the watched bitfield matters: don't unzip it for every card, on every refresh.
+        if (mode == "off" || type == "movie" || item.state.optBoolean("noNotif")) return 0
+        return newEpisodeCount(type, false, watched(item, videos), videos, mode,
             item.state.text("lastWatched").orEmpty(), isAired)
+    }
 
     internal fun newEpisodeCount(
         type: String,
