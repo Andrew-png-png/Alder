@@ -1433,16 +1433,9 @@ class MainActivity : Screen() {
             heroAbout.maxLines = synopsisLines
         }
         val description = episode(item)?.overview?.takeIf { it.isNotBlank() } ?: item.about
+        // Whole and ellipsized by the view: re-cutting it to a sentence here rewrote the text after layout on every
+        // re-render, and the name above it jumped as the block grew and shrank.
         heroAbout.text = description
-        heroAbout.post {
-            if (heroItem !== item || heroAbout.text.toString() != description) return@post
-            val layout = heroAbout.layout ?: return@post
-            val lastLine = (heroAbout.maxLines - 1).coerceAtLeast(0)
-            if (layout.lineCount > lastLine && layout.getEllipsisCount(lastLine) > 0) {
-                val end = layout.getLineStart(lastLine) + layout.getEllipsisStart(lastLine)
-                heroAbout.text = synopsisAtSentence(description, end)
-            }
-        }
         heroActions.visibility = if (showResume) View.VISIBLE else View.GONE
         if (mode == Mode.BROWSE) browseInfo.enter(if (page.polishedRail) HOME_ART_MS else FOCUS_MS)
             .alpha(if (homeDimmed && (page.isBrowse || page.isGrid)) 0.3f else 1f).start()
