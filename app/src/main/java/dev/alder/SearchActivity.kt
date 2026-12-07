@@ -93,9 +93,10 @@ class SearchActivity : Screen() {
     private var request = 0
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
-    private val typed = Runnable { search(false) }
     private val suggestTyped = Runnable { fetchSuggestions() }
     private var suggestRequest = 0
+    private val suggestPool = java.util.concurrent.Executors.newFixedThreadPool(4)
+    private var searchStartedAt = 0L
     private lateinit var suggestBox: LinearLayout
     private val bottomKeys = mutableListOf<View>()
     override val backdrop get() = art
@@ -164,7 +165,6 @@ class SearchActivity : Screen() {
             rowFocus(11)
             setOnClickListener {
                 input.setText("")
-                main.removeCallbacks(typed)
                 search(false)
                 firstKey?.requestFocus()
             }
@@ -248,18 +248,14 @@ class SearchActivity : Screen() {
             override fun afterTextChanged(s: Editable?) {
                 placeCursor()
                 clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-                ++request
-                searchTasks.forEach { it.cancel(true) }
-                searchTasks.clear()
-                main.removeCallbacks(typed)
-                main.postDelayed(typed, TYPING_PAUSE)
+                // Typing only suggests titles; results wait for the Search key, as Stremio does. A search already in
+                // flight for the old text runs out; pressing Search replaces it.
                 main.removeCallbacks(suggestTyped)
                 if (!s.isNullOrEmpty()) main.postDelayed(suggestTyped, SUGGEST_PAUSE)
-                else renderSuggestions(emptyList())
+                else { renderSuggestions(emptyList()); search(false) }
             }
         })
         input.setOnEditorActionListener { _, _, _ ->
-            main.removeCallbacks(typed)
             main.removeCallbacks(suggestTyped)
             search(true)
             true
@@ -433,7 +429,13 @@ class SearchActivity : Screen() {
 
         val last = keyRow()
         val speechAvailable = SpeechRecognizer.isRecognitionAvailable(this)
-        val space = key(getString(R.string.search_space).uppercase(), last, if (speechAvailable) 8 else 10, !speechAvailable) { append(" ") }
+        val space = key(getString(R.string.search_space).uppercase(), last, if (speechAvailable) 4 else 5, false) { append(" ") }
+        // Results start here, not on every letter: the keyboard's Search key is the one that runs the full search.
+        val go = key(getString(R.string.nav_search).uppercase(), last, if (speechAvailable) 4 else 5, !speechAvailable) {
+            main.removeCallbacks(suggestTyped)
+            renderSuggestions(emptyList())
+            search(true)
+        }
         if (speechAvailable) {
             val mic = ImageView(this).apply {
                 id = View.generateViewId()
@@ -457,9 +459,9 @@ class SearchActivity : Screen() {
             }
             rightEdgeKeys += mic
             last.addView(mic, LinearLayout.LayoutParams(dp(49), -1).apply { marginStart = dp(3) })
-            rows += listOf(space, mic)
+            rows += listOf(space, go, mic)
         } else {
-            rows += listOf(space)
+            rows += listOf(space, go)
         }
 
         val r0 = rows[0]
@@ -497,7 +499,6 @@ class SearchActivity : Screen() {
             val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim() ?: return
             input.setText(spoken)
             input.setSelection(spoken.length)
-            main.removeCallbacks(typed)
             main.removeCallbacks(suggestTyped)
             search(true)
         }
@@ -616,7 +617,6 @@ class SearchActivity : Screen() {
                     setOnClickListener {
                         input.setText(query)
                         input.setSelection(query.length)
-                        main.removeCallbacks(typed)
                         search(true)
                     }
                     setOnLongClickListener {
@@ -666,7 +666,6 @@ class SearchActivity : Screen() {
         val clearBtn = pill(R.string.search_clear).apply {
             setOnClickListener {
                 input.setText("")
-                main.removeCallbacks(typed)
                 search(false)
                 firstKey?.requestFocus()
             }
@@ -708,7 +707,11 @@ class SearchActivity : Screen() {
             .putExtra("poster", meta.poster).putExtra("background", meta.background))
     }
 
-    /** The quickest title matches for what's typed, from the metadata provider only: one fast source, not every add-on. */
+    /**
+     * The quickest title matches for what's typed. Every installed add-on that can search is asked at once; only real
+     * titles with an IMDb id (and a film or show type) qualify, so a share add-on's files can never crowd out the film
+     * — or replace the list entirely when Cinemeta is not the first add-on installed.
+     */
     private fun fetchSuggestions() {
         val query = input.text.toString().trim()
         val token = ++suggestRequest
@@ -717,14 +720,15 @@ class SearchActivity : Screen() {
             val addons = runCatching {
                 Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
             }.getOrDefault(emptyList())
-            val source = addons.firstOrNull { it.id == "com.linvo.cinemeta" }
-                ?: addons.firstOrNull { !it.providesStreams }
-                ?: addons.firstOrNull()
-            source?.suggest(query).orEmpty()
+            addons.map { addon ->
+                suggestPool.submit(java.util.concurrent.Callable {
+                    runCatching { addon.suggest(query) }.getOrDefault(emptyList())
+                })
+            }.flatMap { task -> runCatching { task.get() }.getOrDefault(emptyList()) }
         }) { answer ->
             if (token != suggestRequest || isDestroyed) return@background
             val list = rankSearchTitles(answer.getOrDefault(emptyList()), query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
-                .filter { it.type == "movie" || it.type == "series" }
+                .filter { (it.type == "movie" || it.type == "series") && it.id.startsWith("tt") }
                 .distinctBy { it.id }
                 .take(SUGGESTIONS)
             renderSuggestions(list)
@@ -769,6 +773,7 @@ class SearchActivity : Screen() {
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
         val query = input.text.toString().trim()
         val token = ++request
+        searchStartedAt = System.currentTimeMillis()
         userMovedFocus = false
         searchTasks.forEach { it.cancel(true) }
         searchTasks.clear()
@@ -840,7 +845,13 @@ class SearchActivity : Screen() {
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
-                if (sections.isNotEmpty()) render(sections, query, moveFocus && settled && !userMovedFocus)
+                // A share add-on answers in milliseconds; the metadata one takes a round trip. Hold the files until a
+                // real title is in, or a short grace has passed, so the film never appears under its own share files.
+                val titlesIn = ranked.any { it.id.startsWith("tt") }
+                val graceOver = System.currentTimeMillis() - searchStartedAt >= FILE_GRACE
+                if (sections.isNotEmpty() && (titlesIn || settled || graceOver)) {
+                    render(sections, query, moveFocus && settled && !userMovedFocus)
+                }
                 if (!settled) return
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
                 if (sections.isEmpty()) {
@@ -859,6 +870,7 @@ class SearchActivity : Screen() {
             }
             if (addons.isEmpty()) { update(true); return@background }
             main.postDelayed({ if (!isDestroyed && token == request) { update(true); finished = true } }, SEARCH_WAIT)
+            main.postDelayed({ if (!isDestroyed && token == request) update() }, FILE_GRACE)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query) }
@@ -879,6 +891,7 @@ class SearchActivity : Screen() {
 
     override fun onDestroy() {
         searchTasks.forEach { it.cancel(true) }
+        suggestPool.shutdownNow()
         cards.forEach { it.unload() }
         super.onDestroy()
     }
@@ -1043,8 +1056,8 @@ class SearchActivity : Screen() {
         const val PER_TYPE = 12
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L
-        const val TYPING_PAUSE = 350L
         const val SEARCH_WAIT = 6000L
+        const val FILE_GRACE = 1_200L
         const val VOICE_REQUEST = 101
         val searchPool = Images.newestFirst(8)
     }

@@ -124,9 +124,24 @@ class TimelineMarkersTest {
     }
 
     @Test
+    fun testSnapToChaptersNeverDelaysTheStart() {
+        // The file's next chapter is 4 s after IntroDB's start: moving the start there would show "Skip intro" late.
+        val seg = IntroSegment("Skip intro", 75_000L, 168_000L)
+        val starts = listOf(0L, 79_000L, 160_000L)
+
+        val snapped = TimelineMarkers.snapToChapters(seg, starts)
+
+        assertEquals(75_000L, snapped.startMs)
+        assertEquals(160_000L, snapped.endMs)
+    }
+
+    @Test
     fun testSnapToChaptersKeepsPositiveLength() {
         val seg = IntroSegment("Skip intro", 74_000L, 80_000L)
-        // Both edges nearest 76 s: snapping both would make a zero-length segment, so the original stays.
-        assertEquals(seg, TimelineMarkers.snapToChapters(seg, listOf(76_000L)))
+        // The one chapter is after the start, so the start stays where IntroDB put it; only the end snaps.
+        val snapped = TimelineMarkers.snapToChapters(seg, listOf(76_000L))
+
+        assertEquals(74_000L, snapped.startMs)
+        assertEquals(76_000L, snapped.endMs)
     }
 }

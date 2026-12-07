@@ -995,30 +995,46 @@ class PlayerActivity : Screen() {
         addView(center, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
     }
 
-    /** The Info key's card: name, facts and synopsis over the running picture instead of leaving the player. */
+    /**
+     * The Info key's panel: the film's name, facts and full synopsis over the running picture, Netflix-style — plain
+     * text on a left-to-right scrim, no card. The synopsis scrolls with Up/Down; Back or Info returns to the controls.
+     */
     private fun buildInfo(): FrameLayout = FrameLayout(this).apply {
         visibility = View.GONE
         isClickable = true // a tap on the scrim goes nowhere
-        addView(View(context).apply { setBackgroundColor(0xE6000000.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-        infoTitle = text("", SERIF_TITLE, serif = true).onArt().apply {
+        addView(View(context).apply {
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(0xF20E0C0A.toInt(), 0xC40E0C0A.toInt(), 0x000E0C0A))
+        }, FrameLayout.LayoutParams(-1, -1))
+        infoTitle = text("", SERIF_HERO).onArt().apply {
+            typeface = displayFont
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        infoSub = text("", SMALL, color = TEXT_2).onArt()
-        infoFacts = text("", SMALL, color = TEXT_2).onArt()
-        infoAbout = text("", BODY, color = TEXT).onArt().apply {
-            maxLines = 7
+        infoSub = text("", BODY, color = TEXT_2).onArt().apply {
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        val card = column(Gravity.START).apply {
-            setPadding(dp(30), dp(26), dp(30), dp(26))
-            background = glass(18)
-            addView(infoTitle)
-            addView(infoSub, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
-            addView(infoFacts, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
-            addView(infoAbout, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(14) })
+        infoFacts = text("", SMALL, color = TEXT_2).onArt()
+        infoAbout = text("", BODY, color = TEXT).onArt()
+        infoScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            isFocusable = false
+            addView(infoAbout, FrameLayout.LayoutParams(-1, -2))
         }
-        addView(card, FrameLayout.LayoutParams(dp(760), -2, Gravity.CENTER).apply { setMargins(dp(PAD), 0, dp(PAD), 0) })
+        val panel = column(Gravity.START).apply {
+            addView(infoTitle, LinearLayout.LayoutParams(-1, -2))
+            addView(infoSub, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(infoFacts, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            addView(infoScroll, LinearLayout.LayoutParams(-1, dp(300)).apply { topMargin = dp(18) })
+        }
+        val width = resources.displayMetrics.widthPixels / resources.displayMetrics.density
+        addView(panel, FrameLayout.LayoutParams(dp((width * 0.44f).toInt()), -2, Gravity.START or Gravity.CENTER_VERTICAL).apply {
+            leftMargin = dp(PAD + 8)
+            rightMargin = dp(24)
+        })
     }
 
     private fun openInfo() {
@@ -1038,12 +1054,16 @@ class PlayerActivity : Screen() {
         val about = episode?.overview?.takeIf { it.isNotBlank() } ?: m?.description.orEmpty()
         infoAbout.text = about
         infoAbout.visibility = if (about.isBlank()) View.GONE else View.VISIBLE
+        infoScroll.visibility = if (about.isBlank()) View.GONE else View.VISIBLE
+        infoScroll.scrollTo(0, 0)
         info.visibility = View.VISIBLE
         skip.visibility = View.GONE
     }
 
     private fun closeInfo() {
         info.visibility = View.GONE
+        // Back from the info lands on the controls, not a bare picture: the viewer asked for the overlay.
+        showControls()
     }
 
     private fun showLoading(message: String) {
@@ -1809,9 +1829,15 @@ class PlayerActivity : Screen() {
                 return true
             }
         }
-        // Info is a card over the film: any key other than closing it goes nowhere.
+        // Info is a panel over the film: Up/Down read the synopsis, Back or Info closes it. Everything else goes nowhere.
         if (info.visibility == View.VISIBLE) {
-            if (event.keyCode == KeyEvent.KEYCODE_BACK && !down) closeInfo()
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_BACK -> if (!down) closeInfo()
+                KeyEvent.KEYCODE_DPAD_UP -> if (down) infoScroll.scrollBy(0, -dp(54))
+                KeyEvent.KEYCODE_DPAD_DOWN -> if (down) infoScroll.scrollBy(0, dp(54))
+                KeyEvent.KEYCODE_PAGE_UP -> if (down) infoScroll.scrollBy(0, -dp(240))
+                KeyEvent.KEYCODE_PAGE_DOWN -> if (down) infoScroll.scrollBy(0, dp(240))
+            }
             return true
         }
         if (options.visibility == View.VISIBLE) {
@@ -1866,6 +1892,7 @@ class PlayerActivity : Screen() {
     private lateinit var infoSub: TextView
     private lateinit var infoFacts: TextView
     private lateinit var infoAbout: TextView
+    private lateinit var infoScroll: ScrollView
     private var segments = emptyList<IntroSegment>()
     private var introDbSegments = emptyList<IntroSegment>()
     private var outroAt = 0L
@@ -1882,7 +1909,11 @@ class PlayerActivity : Screen() {
         val (imdbId, season, episode) = introDbEpisode(metaId, videoId, meta?.videos) ?: return
         introDbAsked = true
         background({
-            val json = JSONObject(Http.get("https://api.introdb.app/segments?imdb_id=$imdbId&season=$season&episode=$episode"))
+            // A short deadline and a kept answer: a slow IntroDB must not make the pill appear after the intro began,
+            // and the second play of the episode is instant.
+            val url = "https://api.introdb.app/segments?imdb_id=$imdbId&season=$season&episode=$episode"
+            val kept = Http.savedAnswer(url, maxAgeMs = 30L * 24 * 60 * 60 * 1000)
+            val json = JSONObject(kept ?: Http.get(url, keep = true, timeoutMs = 4_000, strict = true))
             fun part(name: String) = json.optJSONObject(name)?.let { seg ->
                 val startSec = seg.optDouble("start_sec", -1.0)
                 val endSec = seg.optDouble("end_sec", -1.0)

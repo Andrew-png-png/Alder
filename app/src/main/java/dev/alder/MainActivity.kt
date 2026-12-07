@@ -1093,11 +1093,11 @@ class MainActivity : Screen() {
     }
 
     /**
-     * What fills the screen behind [item]: its wide art; a live channel with none gets its logo as a colour wash. A
-     * portrait poster is never blown up across the screen: the previous art stays until this title has a backdrop.
+     * What fills the screen behind [item]: its wide art; a title with none shows its poster (a live channel's logo as a
+     * colour wash). A poster left out here used to keep the last title's art on screen, which read as a stuck picture.
      */
     private fun backdropOf(item: Item): Pair<String, Images.Look>? = item.art?.let { it to shaded }
-        ?: item.poster?.takeIf { item.settled && item.live }?.let { it to washed }
+        ?: item.poster?.takeIf { item.settled }?.let { it to if (item.live) washed else shaded }
 
     /** A live channel with no pictures at all: the plain dark base, rather than the last title's art staying on. */
     private fun clearArt() {
@@ -2278,8 +2278,15 @@ class MainActivity : Screen() {
         val media = discover.media
         background({
             discoverLists.getOrPut(media) {
-                runCatching { Tmdb.genres(media) }.getOrDefault(emptyList()) to
-                    runCatching { Tmdb.services(media) }.getOrDefault(emptyList())
+                // Two independent TMDB reads: asking in parallel keeps a cold Discover open one round trip shorter.
+                val reads = java.util.concurrent.Executors.newFixedThreadPool(2)
+                try {
+                    val genres = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.genres(media) }.getOrDefault(emptyList()) })
+                    val services = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.services(media) }.getOrDefault(emptyList()) })
+                    genres.get() to services.get()
+                } finally {
+                    reads.shutdown()
+                }
             }
         }) { r ->
             if (g != generation) return@background

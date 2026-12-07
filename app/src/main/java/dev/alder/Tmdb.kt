@@ -121,6 +121,8 @@ object Tmdb {
     // ---------- Discover: every film and show, by TMDB's discover search ----------
 
     private val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+    /** A page's external-id lookups are many small calls; a wider pool keeps the first, cold Discover open short. */
+    private val idPool = java.util.concurrent.Executors.newFixedThreadPool(16)
     private val language get() = java.util.Locale.getDefault().toLanguageTag()
     /** The TV's country, for "On Netflix" (streaming services differ by country); TMDB is told nothing else. */
     val region: String get() = java.util.Locale.getDefault().country.ifEmpty { "US" }
@@ -151,16 +153,21 @@ object Tmdb {
      */
     fun discover(query: DiscoverQuery, page: Int, genreNames: Map<Int, String>): Page {
         val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
-        val foundJson = JSONObject(Http.get(discoverUrl(query, page, region, language, today, KEY)))
+        // One bounded read: the old unbounded 20 s timeout is exactly what made a cold Discover open sit there for
+        // 20 s. A failure shows the retry card at once instead.
+        val foundJson = JSONObject(Http.get(discoverUrl(query, page, region, language, today, KEY), keep = true, timeoutMs = 6_000, strict = true))
         val found = foundJson.optJSONArray("results").objects()
         val media = query.media
-        // ponytail: one external-ids request per title, 8 at a time, kept on disk for a month; ~20 small requests a page.
-        fun idsFor(titles: List<JSONObject>): List<String?> = pool.invokeAll(titles.map { t ->
-            java.util.concurrent.Callable {
-                runCatching {
-                    answer("$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY", offline = false)?.text("imdb_id")
-                }.getOrNull()?.takeIf { it.startsWith("tt") }
-            }
+        // One small external-ids call per title, 16 at a time, kept on disk for a month. Its own 4 s deadline (no
+        // retry) — a title that misses is dropped, not allowed to hold the whole page for 13 s.
+        fun idOf(t: JSONObject): String? = runCatching {
+            val url = "$BASE/$media/${t.optInt("id")}/external_ids?api_key=$KEY"
+            val kept = Http.savedAnswer(url, maxAgeMs = MONTH_MS)
+            val body = kept ?: Http.get(url, keep = true, timeoutMs = 4_000, strict = true)
+            JSONObject(body).text("imdb_id")
+        }.getOrNull()?.takeIf { it.startsWith("tt") }
+        fun idsFor(titles: List<JSONObject>): List<String?> = idPool.invokeAll(titles.map { t ->
+            java.util.concurrent.Callable { idOf(t) }
         }).map { runCatching { it.get() }.getOrNull() }
         var ids = idsFor(found)
         if (found.isNotEmpty() && ids.all { it == null }) {
