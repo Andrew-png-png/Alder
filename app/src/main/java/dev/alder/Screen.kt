@@ -568,7 +568,10 @@ abstract class Screen : Activity() {
         gravity = Gravity.CENTER_VERTICAL
         val mark = (size * 1.3f).toInt() // the mark's art fills about two thirds of its square
         addView(ImageView(context).apply { setImageResource(R.drawable.ic_alder_mark) }, LinearLayout.LayoutParams(dp(mark), dp(mark)))
-        addView(text(getString(R.string.app_name), size, bold = true).apply { typeface = displayFont }.onArt(), wrap().apply { marginStart = dp(4) })
+        addView(text(getString(R.string.brand_wordmark), size, bold = true).apply {
+            typeface = displayFont
+            letterSpacing = -0.02f
+        }.onArt(), wrap().apply { marginStart = dp(4) })
     }
 
     /** The source's tag beside a rating ("IMDb", "Letterboxd"), as tall as the letters. */

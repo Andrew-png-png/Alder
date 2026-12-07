@@ -3,6 +3,7 @@
     <string name="card_watched">Watched</string>
     <string name="card_progress">%1$d%% watched</string>
     <string name="app_name" translatable="false">Lobby</string>
+    <string name="brand_wordmark" translatable="false">lobby</string>
 
     <!-- Shared -->
     <string name="action_ok">OK</string>
