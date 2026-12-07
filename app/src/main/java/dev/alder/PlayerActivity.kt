@@ -979,28 +979,14 @@ class PlayerActivity : Screen() {
     private fun buildLoading() = FrameLayout(this).apply {
         visibility = View.GONE
         addView(View(context).apply { setBackgroundColor(0x800E0C0A.toInt()) }, FrameLayout.LayoutParams(-1, -1))
-        // A stall holds the title's logo, as Stremio's own loading screen does: waiting on the film rather than on a
-        // spinner. Without a logo the name takes its place, so the wait is never a bare circle.
-        val logo = ImageView(this@PlayerActivity).apply {
-            scaleType = ImageView.ScaleType.FIT_CENTER
-            visibility = View.INVISIBLE
-        }
+        // A stall holds the film's name and how much of it is in: no logo, no "Loading" label.
         val name = text(intent.getStringExtra("name").orEmpty(), SERIF_TITLE).onArt().apply {
             typeface = displayFont
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER
-            visibility = View.GONE
-        }
-        Images.load(intent.getStringExtra("logo") ?: Images.logoFor(metaId), logo, dp(300), urgent = true, failed = {
-            logo.visibility = View.GONE
-            name.visibility = View.VISIBLE
-        }) {
-            logo.visibility = View.VISIBLE
-            name.visibility = View.GONE
         }
         val center = column(Gravity.CENTER_HORIZONTAL).apply {
-            addView(logo, LinearLayout.LayoutParams(dp(300), dp(120)))
             addView(name, LinearLayout.LayoutParams(-2, -2))
             addView(status, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         }
@@ -1009,8 +995,12 @@ class PlayerActivity : Screen() {
 
     private fun showLoading(message: String) {
         if (started) {
-            status.text = if (message == getString(R.string.player_loading) && player.bufferedPercentage in 1..99)
-                getString(R.string.player_loading_percent, player.bufferedPercentage) else message
+            val percent = player.bufferedPercentage
+            status.text = when {
+                message != getString(R.string.player_loading) -> message
+                percent in 1..99 -> "$percent%"
+                else -> ""
+            }
             loading.visibility = View.VISIBLE
             main.removeCallbacks(loadingTask)
             if (player.playbackState == Player.STATE_BUFFERING) main.postDelayed(loadingTask, 500)

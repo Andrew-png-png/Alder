@@ -1228,7 +1228,7 @@ abstract class Screen : Activity() {
         val semiBold: Typeface = if (android.os.Build.VERSION.SDK_INT >= 26)
             Typeface.Builder(assets, "fonts/inter.ttf").setFontVariationSettings("'wght' 600").setWeight(600).build()
         else Typeface.create(medium, Typeface.BOLD)
-        val serif: Typeface = Typeface.createFromAsset(assets, "fonts/instrument_serif.ttf")
+        val serif: Typeface get() = display // the old serif retired app-wide: one typeface for titles and labels
         val display: Typeface = if (android.os.Build.VERSION.SDK_INT >= 26)
             Typeface.Builder(assets, "fonts/plus_jakarta_sans.ttf").setFontVariationSettings("'wght' 700").setWeight(700).build()
         else Typeface.create(Typeface.createFromAsset(assets, "fonts/plus_jakarta_sans.ttf"), Typeface.BOLD)

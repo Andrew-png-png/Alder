@@ -319,6 +319,7 @@ class MainActivity : Screen() {
 
     private var artTask = Runnable {}
     private var heroTask: Runnable? = null
+    private var heroAboutItem: Item? = null
     private val artW by lazy { resources.displayMetrics.widthPixels }
 
     /**
@@ -331,10 +332,23 @@ class MainActivity : Screen() {
         val h = resources.displayMetrics.heightPixels
         val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(out)
-        val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
-        val dw = src.width * scale
-        val dh = src.height * scale
-        canvas.drawBitmap(src, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), Paint(Paint.FILTER_BITMAP_FLAG))
+        val fill = Paint(Paint.FILTER_BITMAP_FLAG)
+        if (src.width * 1.2f < src.height) {
+            // Vertical art where a wide one is missing (an anime poster, say): a soft fill of the same picture behind,
+            // the sharp poster whole in the middle, instead of a blown-up crop that reads as stretched.
+            Images.frost(src, 160).also { soft ->
+                canvas.drawBitmap(soft, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), fill)
+                soft.recycle()
+            }
+            val scale = h / src.height.toFloat()
+            val dw = src.width * scale
+            canvas.drawBitmap(src, null, RectF((w - dw) / 2, 0f, (w + dw) / 2, h.toFloat()), fill)
+        } else {
+            val scale = maxOf(w / src.width.toFloat(), h / src.height.toFloat())
+            val dw = src.width * scale
+            val dh = src.height * scale
+            canvas.drawBitmap(src, null, RectF((w - dw) / 2, (h - dh) / 2, (w + dw) / 2, (h + dh) / 2), fill)
+        }
         val bright = samplePixels(src, 16, 24)?.let { brightLeft(it, 16) } ?: false
         shade(canvas, w, h, bright)
         src.recycle()
@@ -1412,7 +1426,12 @@ class MainActivity : Screen() {
         renderHeroRatings(item, rating)
         val showResume = page != Page.HOME && !page.isGrid && item.resume
         val synopsisLines = if (page.hasGenreShortcuts && !showResume) 3 else 2
-        heroAbout.maxLines = synopsisLines
+        // Give the description its lines back only when the title changes: resetting on every re-render (a fill, a
+        // rating) made the fit loop below shrink it again and again, and the name jumped up and down with it.
+        if (heroAboutItem !== item) {
+            heroAboutItem = item
+            heroAbout.maxLines = synopsisLines
+        }
         val description = episode(item)?.overview?.takeIf { it.isNotBlank() } ?: item.about
         heroAbout.text = description
         heroAbout.post {
@@ -1607,6 +1626,7 @@ class MainActivity : Screen() {
         // Restore this tab's last hero immediately; a first visit will fill it from the first focused row.
         val rememberedHero = pageHeroes[p]
         heroItem = null
+        heroAboutItem = null
         if (rememberedHero == null) browseInfo.exit(FOCUS_MS).alpha(0f).start()
         scroller.scrollTo(0, 0)
         mode = Mode.BROWSE
@@ -2268,7 +2288,10 @@ class MainActivity : Screen() {
         content.removeAllViews()
         val media = discover.media
         background({
-            discoverLists.getOrPut(media) { Tmdb.genres(media) to runCatching { Tmdb.services(media) }.getOrDefault(emptyList()) }
+            discoverLists.getOrPut(media) {
+                runCatching { Tmdb.genres(media) }.getOrDefault(emptyList()) to
+                    runCatching { Tmdb.services(media) }.getOrDefault(emptyList())
+            }
         }) { r ->
             if (g != generation) return@background
             r.fold({ (genres, services) -> discoverGrid(g, genres, services) }) { e ->
@@ -2324,7 +2347,7 @@ class MainActivity : Screen() {
             }
             val sorts = listOf(getString(R.string.discover_sort_popular) to "popular", getString(R.string.discover_sort_top) to "top",
                 getString(R.string.discover_sort_new) to "new")
-            addChip("sort", "${getString(R.string.list_sort)}: ${sorts.first { it.second == q.sort }.first}", false, list = true) {
+            addChip("sort", "${getString(R.string.list_sort)}: ${(sorts.firstOrNull { it.second == q.sort } ?: sorts.first()).first}", false, list = true) {
                 choose(getString(R.string.list_sort), sorts.map { it.first }, checked = sorts.indexOfFirst { it.second == q.sort }) { i ->
                     chooseDiscover(q.copy(sort = sorts[i].second))
                 }
@@ -2361,6 +2384,7 @@ class MainActivity : Screen() {
         var next = 1
         var loading = false
         var done = false
+        var blanks = 0 // pages in a row whose titles all lacked IMDb ids
         fun current() = g == generation && build == listBuild && page == Page.DISCOVER
         fun note(words: Int) = content.addView(text(words, BODY, color = TEXT_2).apply { setPadding(dp(PAD), dp(30), dp(PAD), 0) })
         fun more() {
@@ -2380,7 +2404,9 @@ class MainActivity : Screen() {
                     val first = rows.isEmpty()
                     chunks.forEach { column.addView(row("", it, grid = true).view) }
                     if (rows.isEmpty()) {
-                        if (done) note(R.string.discover_empty) else more() // a page of titles without IMDb ids
+                        // A page of titles without IMDb ids: try the next, but stop after three or Discover would march
+                        // through every page TMDB has (and fire 20 lookups per page) without showing anything.
+                        if (done || ++blanks >= 3) note(R.string.discover_empty) else more()
                         return@fold
                     }
                     if (first) showHero(rows.first().items.first())

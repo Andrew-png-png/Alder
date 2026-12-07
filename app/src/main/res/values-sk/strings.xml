@@ -122,7 +122,6 @@
     <string name="timing_later">o %1$+.2f s neskôr</string>
     <string name="player_ends_at">Končí %1$s</string>
     <string name="player_loading">Načítava sa</string>
-    <string name="player_loading_percent">Načítava sa · %1$d%%</string>
     <string name="player_starting">Spúšťa sa · %1$s</string>
     <string name="player_starting_stream">Spúšťa sa stream…</string>
     <string name="player_source_failed_next">Tento zdroj zlyhal. Skúšame ďalší.</string>

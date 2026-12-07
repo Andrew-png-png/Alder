@@ -2,6 +2,9 @@ package dev.alder
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.BitmapDrawable
 import android.os.Handler
 import android.os.Looper
@@ -102,6 +105,29 @@ object Images {
      */
     class Look(val name: String, val paint: (Bitmap) -> Bitmap)
     val blurred = Look("blurred") { src -> frost(src).also { if (it !== src) src.recycle() } }
+
+    /**
+     * [src] made fit for a [w]×[h] screen: a portrait picture (a poster standing in for missing wide art) gets a soft
+     * fill of itself behind, whole and sharp in front, so a full-screen view crops nothing and stretches nothing.
+     * Wide art comes back untouched.
+     */
+    fun wide(w: Int, h: Int) = Look("wide-${w}x$h") { src ->
+        if (src.width * 1.2f >= src.height) src
+        else {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
+            val fill = Paint(Paint.FILTER_BITMAP_FLAG)
+            frost(src, 160).also { soft ->
+                canvas.drawBitmap(soft, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), fill)
+                soft.recycle()
+            }
+            val scale = h / src.height.toFloat()
+            val dw = src.width * scale
+            canvas.drawBitmap(src, null, RectF((w - dw) / 2, 0f, (w + dw) / 2, h.toFloat()), fill)
+            src.recycle()
+            out.toGpu()
+        }
+    }
 
     private val inFlight = ConcurrentHashMap<String, FutureTask<Bitmap?>>()
 

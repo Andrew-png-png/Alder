@@ -227,6 +227,8 @@ object Tmdb {
     }
 
     private fun fetch(url: String) = runCatching { Http.get(url, keep = true, timeoutMs = 5_000, strict = true) }.getOrNull()
+        // One retry: a TV's network drops a request now and then, and a cached answer is worth the extra try.
+        ?: runCatching { Http.get(url, keep = true, timeoutMs = 8_000, strict = true) }.getOrNull()
 
     /** TMDB's details for a Cinemeta title in the app's language, with its logos in that language. Reads [json] only. */
     private fun details(json: JSONObject, offline: Boolean): Pair<Int, JSONObject>? {
