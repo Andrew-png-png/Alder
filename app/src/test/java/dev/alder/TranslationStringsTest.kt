@@ -14,7 +14,7 @@ import org.w3c.dom.Element
 class TranslationStringsTest {
     private val res = File("src/main/res").takeIf { it.exists() } ?: File("app/src/main/res")
     private val code = File(res.parentFile, "java/dev/alder")
-    private val locales = listOf("es", "pt", "fr", "de", "it", "hi", "ar")
+    private val locales = listOf("es", "pt", "fr", "de", "it", "hi", "ar", "sk")
 
     /** "string:name" (and "plurals:name#one", "array:name[0]") to its text, as Android reads it. */
     private fun words(folder: String): Map<String, String> {
