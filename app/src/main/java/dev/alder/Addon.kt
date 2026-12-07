@@ -114,7 +114,7 @@ class Addon(val descriptor: JSONObject) {
 
     /** A catalog its manifest marks as searchable by `search` alone. */
     private fun supportsSearch(c: JSONObject): Boolean =
-        c.optString("type") in listOf("movie", "series") &&
+        c.optString("type") in listOf("movie", "series", "anime") &&
             "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
                 c.optJSONArray("extra").objects().map { it.optString("name") }) &&
             c.optJSONArray("extraRequired").strings().all { it == "search" } &&
@@ -137,18 +137,22 @@ class Addon(val descriptor: JSONObject) {
         }
         .flatten()
 
-    internal fun searchCatalogs(query: String): Pair<List<Meta>, Throwable?> {
+    internal fun searchCatalogs(query: String, translate: Boolean = true): Pair<List<Meta>, Throwable?> {
         require(query.isNotBlank())
         val catalogs = manifest.optJSONArray("catalogs").objects().filter(::supportsSearch)
             .distinctBy { it.optString("type") to it.optString("id") }
-        val deadline = System.currentTimeMillis() + 5_000
+        // A slow catalog is dropped rather than allowed to hold every title from this add-on back: Stremio streams rows.
+        val deadline = System.currentTimeMillis() + 3_000
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
             val searchUrl = "$path/search=${Uri.encode(query)}.json"
-            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 5_000, strict = true))
+            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 3_000, strict = true))
+            val metas = answer.getJSONArray("metas").objects()
+            // Search answers skip translation: Stremio does the same, and a 1.5 s language pass made Search feel slow.
+            if (!translate) return metas.metas()
             // Translation waits at most 1.5 s, and never past the search's own deadline: English results beat none.
             val budget = minOf(1_500L, deadline - System.currentTimeMillis() - 300).coerceAtLeast(0)
-            return answer.getJSONArray("metas").objects().inLanguage(budgetMs = budget).metas()
+            return metas.inLanguage(budgetMs = budget).metas()
         }
         val completion = ExecutorCompletionService<Pair<Int, Result<List<Meta>>>>(catalogSearchPool)
         val pending = catalogs.mapIndexed { index, catalog -> completion.submit { index to runCatching { fetch(catalog) } } }

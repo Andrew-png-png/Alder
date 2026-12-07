@@ -585,6 +585,7 @@ class PlayerActivity : Screen() {
                 playerLogo.visibility = View.VISIBLE; topName.visibility = View.GONE
             }
             nextCell.visibility = if (isTrailer || nextVideo() == null) View.GONE else View.VISIBLE
+            episodesCell.visibility = if (isTrailer || !episodic) View.GONE else View.VISIBLE
         }
 
         player.addListener(object : Player.Listener {
@@ -1650,8 +1651,8 @@ class PlayerActivity : Screen() {
 
     /** Hands the next episode to the sources page, which starts it (preferring this release's group) and finishes here.
      *  [quietly]: episodes in a row that ended with no key pressed (0 when the viewer chose it). */
-    private fun playNext(quietly: Int = 0) {
-        val next = nextVideo() ?: return finish()
+    private fun playNext(quietly: Int = 0, target: Video? = null) {
+        val next = target ?: nextVideo() ?: return finish()
         val videos = meta!!.videos
         val after = videos.getOrNull(videos.indexOf(next) + 1)?.takeIf { it.season != 0 }
         val name = intent.getStringExtra("name") ?: ""
@@ -1664,6 +1665,94 @@ class PlayerActivity : Screen() {
             .putExtra("episode", "S${next.season} E${next.episode}  ·  ${next.title}")
             .putExtra("quiet", quietly).putExtra("sleepAt", sleepAt))
         finish()
+    }
+
+    /**
+     * The series' episodes, in the audio/subs sheet's place: a season control and a focusable list; picking one hands it
+     * to the sources page and finishes here, exactly as Up next / Next episode does.
+     */
+    private fun openEpisodes() {
+        val videos = meta?.videos.orEmpty()
+        if (!episodic || videos.isEmpty()) return
+        hideControls(force = true)
+        controls.visibility = View.GONE
+        options.removeAllViews()
+        refreshOptionsSubtitles = null
+
+        val sheet = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(20), dp(22), dp(22))
+            clipToPadding = true
+            clipChildren = true
+            background = videoGlass(14)
+        }
+        options.addView(sheet, FrameLayout.LayoutParams(dp(460), resources.displayMetrics.heightPixels - dp(54)).apply {
+            leftMargin = dp(27); topMargin = dp(27)
+        })
+        sheet.addView(text(R.string.action_episodes, SERIF_TITLE, serif = true), wrap())
+        sheet.addView(text(listOfNotNull(pauseTitle.text.toString().takeIf { it.isNotBlank() },
+            subtitle.text.toString().takeIf { it.isNotBlank() }).joinToString(DOT),
+            SMALL, color = TEXT_2).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, wrap().apply { topMargin = dp(4) })
+
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
+        }
+        val scroll = object : ScrollView(this) {
+            override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect): Int {
+                if (childCount == 0) return 0
+                val screenTop = scrollY
+                val screenBottom = screenTop + height
+                val margin = dp(44)
+                return when {
+                    rect.top < screenTop + margin -> rect.top - (screenTop + margin)
+                    rect.bottom > screenBottom - margin -> rect.bottom - (screenBottom - margin)
+                    else -> 0
+                }
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = true
+            clipChildren = true
+            isSmoothScrollingEnabled = true
+            addView(list, FrameLayout.LayoutParams(-1, -2))
+        }
+
+        val seasons = videos.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
+        var season = videos.firstOrNull { it.id == videoId }?.season ?: seasons.firstOrNull() ?: 1
+
+        fun fill() {
+            list.removeAllViews()
+            videos.filter { it.season == season }.forEach { video ->
+                val here = video.id == videoId
+                val label = video.title.ifBlank { getString(R.string.episode_number, video.episode) }
+                val row = text((if (here) "▶  " else "") + getString(R.string.player_play_episode, video.season, video.episode) +
+                    "   " + label, BODY, color = if (here) TUNGSTEN else TEXT_2).apply {
+                    isFocusable = true
+                    ellipsize = TextUtils.TruncateAt.END
+                    maxLines = 1
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                    setOnFocusChangeListener { _, has ->
+                        background = if (has) glass(10, true) else null
+                        setTextColor(if (has || here) TEXT else TEXT_2)
+                    }
+                    setOnClickListener { playNext(target = video) }
+                }
+                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            }
+            val at = videos.filter { it.season == season }.indexOfFirst { it.id == videoId }
+            list.post { (list.getChildAt(if (at >= 0) at else 0) ?: return@post).requestFocus() }
+        }
+
+        if (seasons.size > 1) {
+            val labels = seasons.map { it to (if (it == 0) getString(R.string.season_specials) else getString(R.string.season_number, it)) }
+            sheet.addView(pillRow(labels, season) { picked -> season = picked; fill() },
+                LinearLayout.LayoutParams(-1, dp(30)).apply { topMargin = dp(14); bottomMargin = dp(10) })
+        }
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
+        fill()
+        options.visibility = View.VISIBLE
     }
 
     /**
@@ -1963,7 +2052,8 @@ class PlayerActivity : Screen() {
         main.removeCallbacks(skipTask)
         if (!started || player.isCurrentMediaItemLive) return run { main.postDelayed(skipTask, 500) }
         val position = player.currentPosition
-        val now = segments.firstOrNull { position >= it.startMs && position < it.endMs - 1_000 && it !in skipped }
+        // Offer the skip a little before IntroDB's start: community timings often run seconds late on a given encode.
+        val now = segments.firstOrNull { position >= it.startMs - SKIP_LEAD && position < it.endMs - 1_000 && it !in skipped }
         if (now == null || shown || info.visibility == View.VISIBLE) skip.visibility = View.GONE
         else if (skip.tag !== now || skip.visibility != View.VISIBLE) {
             if (skip.tag !== now) skipShownAt = System.currentTimeMillis()
@@ -1988,6 +2078,8 @@ class PlayerActivity : Screen() {
     private lateinit var audioButton: TextView
     private lateinit var speedButton: TextView
     private lateinit var speedCell: FrameLayout
+    private lateinit var episodesButton: TextView
+    private lateinit var episodesCell: FrameLayout
     private lateinit var trackStatus: TextView // "English  ·  Spanish subtitles", under the bar whenever the controls are up
     private lateinit var nextCell: FrameLayout
     private lateinit var playerLogo: ImageView
@@ -2169,11 +2261,13 @@ class PlayerActivity : Screen() {
             if (player.playWhenReady) player.pause() else player.play()
         }
         val nextButton = button(getString(R.string.player_next_episode), R.drawable.ic_next_episode) { playNext() }
+        episodesButton = button(getString(R.string.action_episodes), R.drawable.ic_layers) { openEpisodes() }
         val infoButton = button(getString(R.string.player_info), R.drawable.ic_info) {
             closeOptions()
             openInfo()
         }
         nextCell = buttonCell(nextButton).apply { visibility = View.GONE }
+        episodesCell = buttonCell(episodesButton).apply { visibility = if (episodic) View.VISIBLE else View.GONE }
         speedCell = buttonCell(speedButton)
         val buttons = LinearLayout(this).apply {
             clipChildren = false // a focused button's label is wider than its cell
@@ -2197,12 +2291,13 @@ class PlayerActivity : Screen() {
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginStart = dp(10) })
                     addView(speedCell)
+                    addView(episodesCell)
                     addView(nextCell)
                     addView(buttonCell(infoButton))
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        for (button in listOf(streamButton, audioButton, speedButton, playPause, nextButton, infoButton))
+        for (button in listOf(streamButton, audioButton, speedButton, episodesButton, playPause, nextButton, infoButton))
             button.nextFocusUpId = bar.id
         playPause.id = View.generateViewId()
         bar.nextFocusDownId = playPause.id
@@ -3610,6 +3705,7 @@ class PlayerActivity : Screen() {
         const val SKIP = 10_000L // ms a Left/Right press on the bar moves
         const val SEEK_SETTLE = 600L // ms after the last skip before seeking
         const val SKIP_SHOWN = 10_000L // ms the Skip intro pill stays, as in NuvioTV
+        const val SKIP_LEAD = 12_000L // ms before IntroDB's start the pill appears (timings run late on some encodes)
         const val HIDE = 5_000L // ms the controls stay up while playing
         const val START_WAIT = 12_000L // ms for a source to show a picture before the next is tried (4K DV from debrid took 6 s)
         const val ADDON_SUB = "addon-subtitle" // the id an addon subtitle file is attached under

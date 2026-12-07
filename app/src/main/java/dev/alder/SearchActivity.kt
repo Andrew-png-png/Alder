@@ -6,8 +6,6 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.text.Editable
 import android.text.TextUtils
 import android.text.TextWatcher
@@ -58,7 +56,7 @@ internal fun searchRenderKey(sections: Map<String, List<String>>, query: String)
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
 
-/** House Lights search: remote keyboard on the left, focused title and poster rows on the right. */
+/** House Lights search, as Stremio's TV app does it: the Android TV keyboard, title completions while typing, results on Search. */
 class SearchActivity : Screen() {
     private lateinit var art: ImageView
     private lateinit var artBack: ImageView
@@ -74,31 +72,24 @@ class SearchActivity : Screen() {
     private lateinit var heroFacts: TextView
     private lateinit var heroAbout: TextView
     private lateinit var heroRatings: LinearLayout
-    private lateinit var keyboard: LinearLayout
     private lateinit var field: LinearLayout
     private lateinit var headerBar: View
     private lateinit var nav: LinearLayout
     private var navTabIds = emptyList<String>()
-    private val characterKeys = mutableListOf<TextView>()
-    private val rightEdgeKeys = mutableSetOf<View>()
     private val cards = mutableListOf<MediaCardView>()
-    private var firstKey: View? = null
-    private var lastKey: View? = null
-    private var lastKeyboardFocus: View? = null
     private var firstResult: View? = null
     private var resultsAction: View? = null
     private var focused: Meta? = null
     private var rendered: String? = null // [searchRenderKey] of what's on screen
-    private var numeric = false
     private var request = 0
     private var userMovedFocus = false
     private val searchTasks = mutableListOf<Future<*>>()
     private val suggestTyped = Runnable { fetchSuggestions() }
     private var suggestRequest = 0
-    private val suggestPool = java.util.concurrent.Executors.newFixedThreadPool(4)
     private var searchStartedAt = 0L
     private lateinit var suggestBox: LinearLayout
-    private val bottomKeys = mutableListOf<View>()
+    private val suggestionRows = mutableListOf<View>()
+    private var firstRecent: View? = null
     override val backdrop get() = art
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -142,18 +133,12 @@ class SearchActivity : Screen() {
             textSize = BODY
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
-            showSoftInputOnFocus = false
+            showSoftInputOnFocus = true // the TV's own Leanback keyboard, as Stremio uses
             background = null
             setPadding(dp(10), 0, dp(5), 0)
             setSelectAllOnFocus(false)
         }
-        // The field's own caret shows only while it has focus, and focus lives on our keys: a tungsten bar after the
-        // last letter stands in for it.
-        val inputBox = FrameLayout(this)
-        inputBox.addView(input, FrameLayout.LayoutParams(-1, -1))
-        cursor = View(this).apply { setBackgroundColor(TUNGSTEN) }
-        inputBox.addView(cursor, FrameLayout.LayoutParams(dp(1), dp(15), Gravity.CENTER_VERTICAL))
-        field.addView(inputBox, LinearLayout.LayoutParams(0, dp(34), 1f))
+        field.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
         resultCount = text("", SMALL, color = TEXT_3)
         field.addView(resultCount)
         val clear = ImageView(this).apply {
@@ -166,7 +151,7 @@ class SearchActivity : Screen() {
             setOnClickListener {
                 input.setText("")
                 search(false)
-                firstKey?.requestFocus()
+                focusField()
             }
         }
         field.addView(clear, LinearLayout.LayoutParams(dp(22), dp(22)).apply { marginStart = dp(4) })
@@ -176,25 +161,15 @@ class SearchActivity : Screen() {
         field.background = fieldRest
         input.setOnFocusChangeListener { _, has ->
             field.background = if (has) fieldFocused else fieldRest
-            placeCursor()
-            if (!has) {
-                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
-            }
         }
+        input.setOnClickListener { focusField() }
         root.addView(field, FrameLayout.LayoutParams(dp(284), dp(34)).apply { leftMargin = dp(PAD); topMargin = dp(88) })
 
-        keyboard = column(Gravity.START).apply {
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = glassOver(this, 14, shade = FROST_DENSE)
-        }
-        buildKeyboard()
-        root.addView(keyboard, FrameLayout.LayoutParams(dp(284), dp(190)).apply { leftMargin = dp(PAD); topMargin = dp(134) })
-
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
-        root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
-        // While typing, the same spot under the keyboard holds the quickest title matches: click one to open it.
+        root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
+        // While typing, the same spot holds the title completions: click one to open it.
         suggestBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false; visibility = View.GONE }
-        root.addView(suggestBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(345) })
+        root.addView(suggestBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -235,43 +210,59 @@ class SearchActivity : Screen() {
         })
         window.setBackgroundDrawable(null)
         setContentView(root)
-        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ ->
-            userMovedFocus = true
-            lastKey?.let { key ->
-                if (!key.hasFocus()) updateKeyStyle(key, false)
-            }
-        }
+        root.viewTreeObserver.addOnGlobalFocusChangeListener { _, _ -> userMovedFocus = true }
 
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
-                placeCursor()
                 clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
-                // Typing only suggests titles; results wait for the Search key, as Stremio does. A search already in
+                // Typing only suggests titles; results wait for Search, as Stremio's TV app does. A search already in
                 // flight for the old text runs out; pressing Search replaces it.
                 main.removeCallbacks(suggestTyped)
                 if (!s.isNullOrEmpty()) main.postDelayed(suggestTyped, SUGGEST_PAUSE)
                 else { renderSuggestions(emptyList()); search(false) }
             }
         })
-        input.setOnEditorActionListener { _, _, _ ->
-            main.removeCallbacks(suggestTyped)
-            search(true)
+        input.setOnEditorActionListener { _, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
+                main.removeCallbacks(suggestTyped)
+                hideKeyboard()
+                search(true)
+            }
             true
         }
-        // Our keyboard first: the field never takes focus on opening, so the Android keyboard stays shut until the keyboard key.
-        window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN)
-        firstKey?.post { firstKey?.requestFocus() }
+        input.post { focusField() }
         search(false)
     }
 
-    private lateinit var cursor: View
+    /**
+     * The quick title completions Stremio's TV app shows while typing: IMDb's public suggest feed, one fast request per
+     * pause (250 ms), no add-on involved. Only real titles (an IMDb id) are kept.
+     */
+    private fun fetchSuggestions() {
+        val query = input.text.toString().trim()
+        val token = ++suggestRequest
+        if (query.length <= 2) { renderSuggestions(emptyList()); return }
+        background({
+            runCatching { QuickSearch.parse(Http.get(QuickSearch.url(query), timeoutMs = 3_000, strict = true)) }
+                .getOrDefault(emptyList())
+        }) { answer ->
+            if (token != suggestRequest || isDestroyed) return@background
+            renderSuggestions(answer.getOrDefault(emptyList()).distinctBy { it.id }.take(SUGGESTIONS))
+        }
+    }
 
-    private fun placeCursor() {
-        val empty = input.text.isNullOrEmpty()
-        cursor.visibility = if (empty || input.hasFocus()) View.GONE else View.VISIBLE
-        cursor.translationX = input.paddingStart + input.paint.measureText(input.text.toString())
+    /** Gives the field focus and the TV's own keyboard, the way Stremio's search bar does. */
+    private fun focusField() {
+        input.requestFocus()
+        main.postDelayed({
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+        }, 120)
+    }
+
+    private fun hideKeyboard() {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
     }
 
     override fun onResume() {
@@ -396,190 +387,31 @@ class SearchActivity : Screen() {
         if (focusedId != null) nav.getChildAt(ids.indexOf(focusedId) + 1).requestFocus()
     }
 
-    private fun buildKeyboard() {
-        val letterRows = listOf("qwertyuiop", "asdfghjkl", "zxcvbnm")
-        val letters = letterRows.joinToString("")
-        val rows = mutableListOf<List<View>>()
-        letterRows.forEach { rowLetters ->
-            val row = keyRow()
-            val built = mutableListOf<View>()
-            rowLetters.forEachIndexed { column, letter ->
-                val index = characterKeys.size
-                val key = key(letter.toString(), row, 1, column == rowLetters.lastIndex) {
-                    append(characterKeys[index].text.toString())
-                }
-                characterKeys += key
-                built += key
-            }
-            rows += built
-        }
-        val controls = keyRow()
-        val mode = key("123", controls, 3, false) {
-            numeric = !numeric
-            val symbols = "1234567890@#$%&*()!?.,:/+"
-            characterKeys.forEachIndexed { index, view ->
-                view.text = if (numeric) symbols.getOrNull(index)?.toString() ?: "·" else letters[index].toString()
-            }
-            modeLabel?.text = if (numeric) "ABC" else "123"
-        }
-        modeLabel = mode
-        val hyphen = key("−", controls, 2, false) { append("-") }
-        val backspace = key("⌫", controls, 5, true) { delete() }
-        rows += listOf(mode, hyphen, backspace)
-
-        val last = keyRow()
-        val speechAvailable = SpeechRecognizer.isRecognitionAvailable(this)
-        val space = key(getString(R.string.search_space).uppercase(), last, if (speechAvailable) 4 else 5, false) { append(" ") }
-        // Results start here, not on every letter: the keyboard's Search key is the one that runs the full search.
-        val go = key(getString(R.string.nav_search).uppercase(), last, if (speechAvailable) 4 else 5, !speechAvailable) {
-            main.removeCallbacks(suggestTyped)
-            renderSuggestions(emptyList())
-            search(true)
-        }
-        if (speechAvailable) {
-            val mic = ImageView(this).apply {
-                id = View.generateViewId()
-                setImageResource(R.drawable.ic_mic)
-                imageTintList = ColorStateList.valueOf(TEXT_2)
-                scaleType = ImageView.ScaleType.CENTER
-                isFocusable = true
-                contentDescription = getString(R.string.nav_search)
-                setOnFocusChangeListener { v, has ->
-                    if (has) lastKeyboardFocus = v
-                    updateKeyStyle(v, has)
-                    imageTintList = ColorStateList.valueOf(if (has) TEXT else TEXT_2)
-                }
-                setOnClickListener {
-                    runCatching {
-                        startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        }, VOICE_REQUEST)
-                    }
-                }
-            }
-            rightEdgeKeys += mic
-            last.addView(mic, LinearLayout.LayoutParams(dp(49), -1).apply { marginStart = dp(3) })
-            rows += listOf(space, go, mic)
-        } else {
-            rows += listOf(space, go)
-        }
-
-        val r0 = rows[0]
-        val r1 = rows[1]
-        val r2 = rows[2]
-        val r3 = rows[3]
-        val r4 = rows[4]
-        bottomKeys.clear()
-        bottomKeys += r4
-        r0.forEachIndexed { i, v ->
-            v.nextFocusUpId = input.id
-            v.nextFocusDownId = r1[(i * r1.size) / r0.size].id
-        }
-        r1.forEachIndexed { i, v ->
-            v.nextFocusUpId = r0[(i * r0.size + r1.size / 2) / r1.size].id
-            v.nextFocusDownId = r2[(i - 1).coerceIn(0, r2.lastIndex)].id
-        }
-        r2.forEachIndexed { i, v ->
-            v.nextFocusUpId = r1[(i + 1).coerceIn(0, r1.lastIndex)].id
-            v.nextFocusDownId = r3[when { i <= 1 -> 0; i <= 3 -> 1; else -> 2 }].id
-        }
-        r3[0].nextFocusUpId = r2[0].id
-        r3[1].nextFocusUpId = r2[2].id
-        r3[2].nextFocusUpId = r2[5].id
-        r3.forEachIndexed { i, v ->
-            v.nextFocusDownId = if (r4.size > 1 && i == 2) r4[1].id else r4[0].id
-        }
-        r4[0].nextFocusUpId = r3[1].id
-        if (r4.size > 1) r4[1].nextFocusUpId = r3[2].id
-    }
-
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode == VOICE_REQUEST && resultCode == RESULT_OK) {
-            val spoken = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim() ?: return
-            input.setText(spoken)
-            input.setSelection(spoken.length)
-            main.removeCallbacks(suggestTyped)
-            search(true)
-        }
-    }
-
-    private var modeLabel: TextView? = null
-
-    private fun keyRow() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER
-        keyboard.addView(this, LinearLayout.LayoutParams(-1, dp(30)).apply { if (keyboard.childCount > 0) topMargin = dp(4) })
-    }
-
-    private fun updateKeyStyle(view: View, has: Boolean) {
-        view.background = if (has) rounded(GLASS_FOCUSED, 7) else null
-        if (view is TextView) view.setTextColor(if (has) TEXT else TEXT_2)
-    }
-
-    private fun key(label: String, row: LinearLayout, span: Int, rightEdge: Boolean, click: () -> Unit): TextView {
-        val view = text(label, if (label.length > 1) SMALL else BODY, color = TEXT_2).apply {
-            id = View.generateViewId()
-            gravity = Gravity.CENTER
-            isFocusable = true
-        }
-        view.setOnFocusChangeListener { v, has ->
-            if (has) lastKeyboardFocus = view
-            updateKeyStyle(v, has)
-        }
-        view.setOnClickListener {
-            val previous = lastKey
-            lastKey = view
-            if (previous != null && previous !== view && !previous.hasFocus()) updateKeyStyle(previous, false)
-            click()
-        }
-        row.addView(view, LinearLayout.LayoutParams(dp(23 * span + 3 * (span - 1)), -1).apply {
-            if (row.childCount > 0) marginStart = dp(3)
-        })
-        if (firstKey == null) firstKey = view
-        if (rightEdge) rightEdgeKeys += view
-        return view
-    }
-
-    private fun append(value: String) {
-        val at = input.selectionStart.coerceIn(0, input.length())
-        input.text.insert(at, value)
-        input.setSelection(at + value.length)
-    }
-
-    private fun delete() {
-        val at = input.selectionStart.coerceIn(0, input.length())
-        if (at > 0) {
-            input.text.delete(at - 1, at)
-            input.setSelection(at - 1)
-        }
-    }
-
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
+            // Back from the results or the header returns to the field (and its keyboard).
             if (event.keyCode == KeyEvent.KEYCODE_BACK &&
-                (resultsScroll.hasFocus() || recentBox.hasFocus() || headerBar.hasFocus() || input.hasFocus() || clearSearch.hasFocus())) {
-                if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+                (resultsScroll.hasFocus() || recentBox.hasFocus() || headerBar.hasFocus() || clearSearch.hasFocus())) {
+                if (input.requestFocus()) return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus === input && clearSearch.visibility == View.VISIBLE && clearSearch.requestFocus()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focus === clearSearch && input.requestFocus()) return true
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus === input && clearSearch.visibility == View.VISIBLE && clearSearch.requestFocus()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && (focus === input || focus === clearSearch)) {
-                if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+                // The field's Down goes to the completions while they are up, otherwise into the results.
+                val down = suggestionRows.firstOrNull() ?: firstRecent ?: firstResult ?: resultsAction
+                if (down?.requestFocus() == true) return true
             }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus in rightEdgeKeys) {
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && suggestionRows.firstOrNull() === focus) {
+                if (input.requestFocus()) return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && suggestionRows.any { it === focus }) {
                 if ((firstResult ?: resultsAction)?.requestFocus() == true) return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && cards.any { it === focus }) {
                 if (firstResult === focus || cards.indexOfFirst { it === focus } == 0) {
-                    if ((lastKeyboardFocus ?: firstKey)?.requestFocus() == true) return true
+                    if (input.requestFocus()) return true
                 }
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DEL) { delete(); return true }
-            if (event.keyCode == KeyEvent.KEYCODE_SPACE) { append(" "); return true }
-            val char = event.unicodeChar.takeIf { it in 32..126 }?.toChar()
-            if (char != null && !event.isCtrlPressed && !event.isAltPressed) {
-                append(char.toString())
-                return true
             }
         }
         return super.dispatchKeyEvent(event)
@@ -598,9 +430,10 @@ class SearchActivity : Screen() {
 
     private fun showRecent(restoreFocus: Boolean = false) {
         recentBox.removeAllViews()
+        firstRecent = null
         val values = recent().take(RECENT)
         if (values.isEmpty()) {
-            if (restoreFocus) (lastKeyboardFocus ?: firstKey)?.requestFocus()
+            if (restoreFocus) input.requestFocus()
             return
         }
         recentBox.addView(caps(R.string.search_recent, TEXT_3), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
@@ -638,7 +471,7 @@ class SearchActivity : Screen() {
         }
         recentBox.addView(text(R.string.search_hold_to_remove, SMALL, color = TEXT_3),
             LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        if (restoreFocus) (firstChip ?: lastKeyboardFocus ?: firstKey)?.requestFocus()
+        firstRecent = firstChip; if (restoreFocus) (firstChip ?: input).requestFocus()
     }
 
     private fun resetBackdrop() {
@@ -667,11 +500,11 @@ class SearchActivity : Screen() {
             setOnClickListener {
                 input.setText("")
                 search(false)
-                firstKey?.requestFocus()
+                focusField()
             }
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }
@@ -690,7 +523,7 @@ class SearchActivity : Screen() {
         val btn = card.getChildAt(1)?.apply {
             setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }
@@ -707,40 +540,12 @@ class SearchActivity : Screen() {
             .putExtra("poster", meta.poster).putExtra("background", meta.background))
     }
 
-    /**
-     * The quickest title matches for what's typed. Every installed add-on that can search is asked at once; only real
-     * titles with an IMDb id (and a film or show type) qualify, so a share add-on's files can never crowd out the film
-     * — or replace the list entirely when Cinemeta is not the first add-on installed.
-     */
-    private fun fetchSuggestions() {
-        val query = input.text.toString().trim()
-        val token = ++suggestRequest
-        if (query.length < 2) { renderSuggestions(emptyList()); return }
-        background({
-            val addons = runCatching {
-                Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
-            }.getOrDefault(emptyList())
-            addons.map { addon ->
-                suggestPool.submit(java.util.concurrent.Callable {
-                    runCatching { addon.suggest(query) }.getOrDefault(emptyList())
-                })
-            }.flatMap { task -> runCatching { task.get() }.getOrDefault(emptyList()) }
-        }) { answer ->
-            if (token != suggestRequest || isDestroyed) return@background
-            val list = rankSearchTitles(answer.getOrDefault(emptyList()), query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
-                .filter { (it.type == "movie" || it.type == "series") && it.id.startsWith("tt") }
-                .distinctBy { it.id }
-                .take(SUGGESTIONS)
-            renderSuggestions(list)
-        }
-    }
-
     private fun renderSuggestions(list: List<Meta>) {
         suggestBox.removeAllViews()
+        suggestionRows.clear()
         if (list.isEmpty()) {
             suggestBox.visibility = View.GONE
             recentBox.visibility = if (input.text.isNullOrEmpty()) View.VISIBLE else View.GONE
-            bottomKeys.forEach { it.nextFocusDownId = View.NO_ID }
             return
         }
         recentBox.visibility = View.GONE
@@ -762,12 +567,11 @@ class SearchActivity : Screen() {
                 suggestBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
             }
         }
+        suggestionRows += rows
         rows.forEachIndexed { i, row ->
-            row.nextFocusUpId = if (i == 0) (lastKeyboardFocus ?: firstKey)?.id ?: View.NO_ID else rows[i - 1].id
+            row.nextFocusUpId = if (i == 0) input.id else rows[i - 1].id
             row.nextFocusDownId = if (i == rows.lastIndex) View.NO_ID else rows[i + 1].id
         }
-        // Down from the keyboard's bottom row lands on the first suggestion.
-        bottomKeys.forEach { it.nextFocusDownId = rows.first().id }
     }
 
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
@@ -843,29 +647,35 @@ class SearchActivity : Screen() {
                     // Real titles (IMDb ids) first: a file from a share add-on never pushes a film below the fold.
                     .sortedByDescending { it.id.startsWith("tt") }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
-                    getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE)).filterValues { it.isNotEmpty() }
+                    getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE),
+                    getString(R.string.tab_anime) to ranked.filter { it.type == "anime" }.take(PER_TYPE))
+                    .filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
                 // A share add-on answers in milliseconds; the metadata one takes a round trip. Hold the files until a
                 // real title is in, or a short grace has passed, so the film never appears under its own share files.
                 val titlesIn = ranked.any { it.id.startsWith("tt") }
                 val graceOver = System.currentTimeMillis() - searchStartedAt >= FILE_GRACE
                 if (sections.isNotEmpty() && (titlesIn || settled || graceOver)) {
-                    render(sections, query, moveFocus && settled && !userMovedFocus)
+                    // As Stremio does: the remote lands on the results as soon as the first answer draws, not when the last add-on settles.
+                    render(sections, query, moveFocus && !userMovedFocus)
                 }
                 if (!settled) return
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
-                if (sections.isEmpty()) {
-                    results.removeAllViews()
-                    resultCount.text = ""
+                // Results that are in are complete enough: a slow add-on never turns them into an "incomplete" notice.
+                if (sections.isNotEmpty()) {
+                    previous?.let { FailureLog.record(FailureLog.Operation.SEARCH, it, recovered = true) }
+                    return
                 }
+                results.removeAllViews()
+                resultCount.text = ""
                 if (failure != null) {
                     FailureLog.record(FailureLog.Operation.SEARCH, failure)
-                    val message = if (sections.isEmpty() && answers.all { it == null }) R.string.search_unavailable else R.string.search_incomplete
+                    val message = if (answers.all { it == null }) R.string.search_unavailable else R.string.search_incomplete
                     showFailed(failureMessage(message, failure)) { search(true, failure) }
-                    if (moveFocus && !userMovedFocus && sections.isEmpty()) resultsAction?.requestFocus()
+                    if (moveFocus && !userMovedFocus) resultsAction?.requestFocus()
                 } else {
                     previous?.let { FailureLog.record(FailureLog.Operation.SEARCH, it, recovered = true) }
-                    if (sections.isEmpty()) showEmpty()
+                    showEmpty()
                 }
             }
             if (addons.isEmpty()) { update(true); return@background }
@@ -873,7 +683,7 @@ class SearchActivity : Screen() {
             main.postDelayed({ if (!isDestroyed && token == request) update() }, FILE_GRACE)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
-                    val answer = runCatching { addon.searchCatalogs(query) }
+                    val answer = runCatching { addon.searchCatalogs(query, translate = false) }
                     main.post {
                         if (isDestroyed || token != request || finished) return@post
                         completed++
@@ -891,7 +701,6 @@ class SearchActivity : Screen() {
 
     override fun onDestroy() {
         searchTasks.forEach { it.cancel(true) }
-        suggestPool.shutdownNow()
         cards.forEach { it.unload() }
         super.onDestroy()
     }
@@ -986,7 +795,7 @@ class SearchActivity : Screen() {
             }
             if (firstInRow) setOnKeyListener { _, code, event ->
                 if (event.action == KeyEvent.ACTION_DOWN && code == KeyEvent.KEYCODE_DPAD_LEFT)
-                    (lastKeyboardFocus ?: firstKey)?.requestFocus() == true
+                    input.requestFocus()
                 else false
             }
         }
@@ -1057,8 +866,7 @@ class SearchActivity : Screen() {
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L
         const val SEARCH_WAIT = 6000L
-        const val FILE_GRACE = 1_200L
-        const val VOICE_REQUEST = 101
+        const val FILE_GRACE = 500L
         val searchPool = Images.newestFirst(8)
     }
 }
