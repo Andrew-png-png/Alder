@@ -584,4 +584,7 @@
     <string name="failure_preferred_audio">لا يوجد مسار صوتي مدعوم بلغتك المفضلة</string>
     <string name="failure_advice_preferred_audio">اختر مصدرًا يوفر لغة الصوت التي تفضلها.</string>
     <string name="list_added_on">تاريخ الإضافة %1$s</string>
+    <string name="action_details">التفاصيل</string>
+    <string name="search_popular_unavailable">العناوين الرائجة غير متاحة.</string>
+    <string name="search_popular">رائج</string>
 </resources>

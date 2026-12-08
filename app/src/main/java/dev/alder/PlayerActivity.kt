@@ -404,6 +404,9 @@ class PlayerActivity : Screen() {
     // source from the same second with that file attached, then selects it once its track shows up.
     private var addonSubs: List<Subtitle> = emptyList()
     private var refreshOptionsSubtitles: (() -> Unit)? = null
+    private var optionsOpener: View? = null // the bar control that opened the sheet; Back returns to it
+    private var subtitleLanguageLevel: String? = null // null: the language list; a code: that language's files
+    private var backFromSubtitleLevel: (() -> Boolean)? = null
     private var chosenSub: Subtitle? = null
     private val readySubs = mutableMapOf<String, SubtitleFiles.Ready?>() // add-on subtitle link -> local UTF-8 file
     private var selectAddonSub = false
@@ -1675,6 +1678,7 @@ class PlayerActivity : Screen() {
         val videos = meta?.videos.orEmpty()
         if (!episodic || videos.isEmpty()) return
         hideControls(force = true)
+        optionsOpener = episodesButton
         controls.visibility = View.GONE
         options.removeAllViews()
         refreshOptionsSubtitles = null
@@ -1988,7 +1992,11 @@ class PlayerActivity : Screen() {
         }
         if (options.visibility == View.VISIBLE) {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
-            if (!down) closeOptions()
+            if (!down) {
+                // In the subtitle files list Back returns to the languages; elsewhere it closes the sheet.
+                if (backFromSubtitleLevel?.invoke() == true) return true
+                closeOptions()
+            }
             return true
         }
         // The OK that woke the controls: its repeats and release would otherwise press the button it focused.
@@ -2780,6 +2788,9 @@ class PlayerActivity : Screen() {
 
     private fun openOptions() {
         hideControls(force = true)
+        optionsOpener = audioButton
+        subtitleLanguageLevel = null
+        backFromSubtitleLevel = null
         controls.visibility = View.GONE
         options.removeAllViews()
 
@@ -3162,7 +3173,6 @@ class PlayerActivity : Screen() {
                     Languages.code(sub.lang), isSelected = chosenSubIndex == 1 + subs.size + i))
             }
 
-            val (pinnedSubs, moreSubs) = partitionPinnedTracks(subChoices, Settings.subtitleLanguage(this), Settings.recentSubtitles(this))
             val initialChosenSub = subChoices.getOrNull(chosenSubIndex)
             var currentSelectedSubId = initialChosenSub?.id ?: "sub:0"
 
@@ -3261,55 +3271,106 @@ class PlayerActivity : Screen() {
                 updateSubSelection(track.id)
             }
 
-            if (pinnedSubs.isNotEmpty()) {
-                subtitlesPanel.addView(caps(R.string.tracks_pinned, TEXT_3), wrap().apply {
-                    topMargin = dp(6); bottomMargin = dp(4)
-                })
+            // Stremio's subtitle menu is two steps: languages first, then the files for one language. Listing every
+            // source flat repeated the language once per add-on.
+            val groups = subChoices.drop(1).groupBy { it.langCode.orEmpty() }
+            val preferredLang = Settings.subtitleLanguage(this@PlayerActivity)
+            val recentLangs = Settings.recentSubtitles(this@PlayerActivity)
+            fun languageLabel(code: String) = if (code.isBlank()) {
+                groups[code]?.firstOrNull()?.name ?: getString(R.string.streams_all_languages)
+            } else languageName(code)
+            fun selectedIn(code: String) = groups[code].orEmpty().any { it.id == currentSelectedSubId }
+            fun preferredIn(code: String) = code.isNotBlank() && Languages.match(code, preferredLang) > 0
+            fun recentIn(code: String) = code.isNotBlank() && recentLangs.any { Languages.match(code, it) > 0 }
+            val languageOrder = groups.keys.sortedWith(compareBy<String>(
+                { if (it.isBlank()) 1 else 0 },
+                { if (selectedIn(it)) 0 else 1 },
+                { if (preferredIn(it)) 0 else 1 },
+                { recentLangs.indexOfFirst { r -> it.isNotBlank() && Languages.match(it, r) > 0 }
+                    .let { i -> if (i < 0) Int.MAX_VALUE else i } },
+                { languageLabel(it).lowercase(Locale.getDefault()) },
+            ))
+            val level = subtitleLanguageLevel?.takeIf { it in groups }
 
-                pinnedSubs.forEachIndexed { idx, track ->
+            fun addBackRow() {
+                val back = TrackChoice("sub:back", getString(R.string.key_back))
+                val (row, holder) = createTrackRow(
+                    track = back, isSelected = false, isPreferred = false, isRecent = false,
+                    onUpToTabs = { tabPills[0].requestFocus() },
+                    onClick = { subtitleLanguageLevel = null; populateSubtitles() },
+                )
+                subHolders.add(holder)
+                subtitlesPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
+            }
+
+            if (level == null) {
+                val off = subChoices.first { it.isOff }
+                val (offRow, offHolder) = createTrackRow(
+                    track = off, isSelected = off.id == currentSelectedSubId, isPreferred = false, isRecent = false,
+                    onUpToTabs = { tabPills[0].requestFocus() },
+                    onClick = { selectSubtitleTrack(off) },
+                )
+                subHolders.add(offHolder)
+                subtitlesPanel.addView(offRow, LinearLayout.LayoutParams(-1, dp(36)))
+
+                subtitlesPanel.addView(caps(getString(R.string.all_languages, groups.values.sumOf { it.size }), TEXT_3),
+                    wrap().apply { topMargin = dp(6); bottomMargin = dp(4) })
+                languageOrder.forEachIndexed { index, code ->
+                    val tracks = groups[code].orEmpty()
+                    val one = tracks.singleOrNull()
+                    val choice = TrackChoice(
+                        id = "lang:$code",
+                        name = languageLabel(code),
+                        tag = plural(R.plurals.streams_count, tracks.size),
+                        langCode = code.ifBlank { null },
+                        isSelected = selectedIn(code),
+                    )
+                    val (row, holder) = createTrackRow(
+                        track = choice,
+                        isSelected = selectedIn(code),
+                        isPreferred = preferredIn(code),
+                        isRecent = recentIn(code),
+                        onUpToTabs = if (index == 0) { { tabPills[0].requestFocus() } } else null,
+                        onClick = {
+                            if (one != null) selectSubtitleTrack(one)
+                            else { subtitleLanguageLevel = code; populateSubtitles() }
+                        },
+                    )
+                    subHolders.add(holder)
+                    subtitlesPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
+                }
+            } else {
+                addBackRow()
+                groups[level].orEmpty().forEach { track ->
                     val (row, holder) = createTrackRow(
                         track = track,
                         isSelected = track.id == currentSelectedSubId,
-                        isPreferred = !track.isOff && Languages.match(track.langCode, Settings.subtitleLanguage(this)) > 0,
-                        isRecent = !track.isOff && Settings.recentSubtitles(this).any { Languages.match(track.langCode, it) > 0 },
-                        onUpToTabs = if (idx == 0) { { tabPills[0].requestFocus() } } else null,
-                        onClick = { selectSubtitleTrack(track) }
+                        isPreferred = preferredIn(level),
+                        isRecent = recentIn(level),
+                        onClick = { selectSubtitleTrack(track) },
                     )
                     subHolders.add(holder)
                     subtitlesPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
                 }
             }
-
-            if (moreSubs.isNotEmpty()) {
-                subtitlesPanel.addView(divider().apply {
-                    layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(10), 0, dp(8)) }
-                })
-                subtitlesPanel.addView(caps(getString(R.string.all_languages, moreSubs.size), TEXT_3), wrap().apply {
-                    bottomMargin = dp(4)
-                })
-                moreSubs.forEachIndexed { idx, track ->
-                    val (row, holder) = createTrackRow(
-                        track = track,
-                        isSelected = track.id == currentSelectedSubId,
-                        isPreferred = Languages.match(track.langCode, Settings.subtitleLanguage(this)) > 0,
-                        isRecent = Settings.recentSubtitles(this).any { Languages.match(track.langCode, it) > 0 },
-                        onUpToTabs = if (pinnedSubs.isEmpty() && idx == 0) { { tabPills[0].requestFocus() } } else null,
-                        onClick = { selectSubtitleTrack(track) }
-                    )
-                    subHolders.add(holder)
-                    subtitlesPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)))
-                }
-            }
+            backFromSubtitleLevel = if (level != null) {
+                { subtitleLanguageLevel = null; populateSubtitles(); true }
+            } else null
 
             subtitlesPanel.addView(timingDivider)
             subtitlesPanel.addView(timingCard, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = dp(4)
             })
 
-            if (focusedTrackId != null) {
-                subHolders.firstOrNull { it.track.id == focusedTrackId }?.row?.requestFocus()
-            } else if (wasTimingFocused) {
-                timingCardButtons.getChildAt(1)?.requestFocus()
+            val focusedHolder = focusedTrackId?.let { id -> subHolders.firstOrNull { it.track.id == id } }
+            when {
+                focusedHolder != null -> focusedHolder.row.requestFocus()
+                wasTimingFocused -> timingCardButtons.getChildAt(1)?.requestFocus()
+                level != null -> // a language just opened: the file in use, or the first one under the Back row
+                    (subHolders.firstOrNull { it.track.id == currentSelectedSubId } ?: subHolders.getOrNull(1))
+                        ?.row?.requestFocus()
+                else -> // Back from a language: the remote returns to the language in use
+                    (subHolders.firstOrNull { it.isSelected } ?: subHolders.firstOrNull())?.row?.requestFocus()
             }
         }
 
@@ -3615,7 +3676,7 @@ class PlayerActivity : Screen() {
     private fun closeOptions() {
         refreshOptionsSubtitles = null
         options.visibility = View.GONE
-        showControls(audioButton)
+        showControls(optionsOpener ?: audioButton)
     }
 
     /** What's playing, in a few words: "English  ·  Spanish subtitles", or "English  ·  Subtitles off". */

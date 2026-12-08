@@ -583,4 +583,7 @@
     <string name="progress_saved_on_tv">Progress saved on this TV. Lobby will try to sync it again.</string>
     <string name="library_load_failed">Couldn\'t load your Stremio library</string>
     <string name="list_added_on">Added %1$s</string>
+    <string name="action_details">Details</string>
+    <string name="search_popular_unavailable">Popular titles are unavailable.</string>
+    <string name="search_popular">Popular</string>
 </resources>

@@ -189,6 +189,7 @@ class DetailsActivity : Screen() {
     private lateinit var previewTitle: TextView
     private lateinit var previewFacts: TextView
     private lateinit var previewAbout: TextView
+    private var heroDescription: TextView? = null
     private lateinit var previewProgress: FrameLayout
     private lateinit var similarOverlay: FrameLayout
     private var similarFirst: View? = null
@@ -429,6 +430,8 @@ class DetailsActivity : Screen() {
         if (key == heroShownKey && hero.childCount > 0) {
             // A late answer (cast, trailer, rating, the library row) that leaves everything the hero shows the same:
             // keep it in place. Rebuilding here flashed the logo and made the title and description jump on entry.
+            // A translated description that lands later only swaps the text: rebuilding it looked like a flicker.
+            heroDescription?.let { it.text = m?.description.orEmpty() }
             preferredFocus?.let { restoreHeroFocus(heroFocusView(it)) }
             return
         }
@@ -439,6 +442,7 @@ class DetailsActivity : Screen() {
         trailerButton = null
         startOverButton = null
         hero.removeAllViews()
+        heroDescription = null
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.BOTTOM or Gravity.START
             includeFontPadding = false // two 40 dp lines fill the title slot exactly; padding would spill past it
@@ -477,9 +481,11 @@ class DetailsActivity : Screen() {
         } else {
             stack.addView(buildMetadataRow(m, detailed = false), wrap().apply { topMargin = dp(12) })
             m.description?.takeIf { it.isNotBlank() }?.let {
-                stack.addView(text(it, BODY, color = TEXT).onArt().apply {
+                val about = text(it, BODY, color = TEXT).onArt().apply {
                     maxLines = 3; ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(dp(470), -2).apply { topMargin = dp(8) })
+                }
+                heroDescription = about
+                stack.addView(about, LinearLayout.LayoutParams(dp(470), -2).apply { topMargin = dp(8) })
             }
             val initialCast = richCast.ifEmpty {
                 val dirMembers = m.directors.map { CastMember(it, character = getString(R.string.cast_director), role = "director") }
@@ -531,7 +537,7 @@ class DetailsActivity : Screen() {
         if (m == null) return "none|${failure?.name.orEmpty()}"
         val state = item?.optJSONObject("state")
         return listOf(
-            m.id, m.name, m.logo.orEmpty(), m.background.orEmpty(), m.description.orEmpty(),
+            m.id, m.name, m.logo.orEmpty(), m.background.orEmpty(), m.description.isNullOrBlank(),
             m.year.orEmpty(), m.runtime.orEmpty(), m.rating.orEmpty(), m.certification.orEmpty(),
             m.genres.joinToString(","), m.videos.size.toString(),
             (m.trailerStreams.isNotEmpty() || m.trailerYtId != null).toString(),

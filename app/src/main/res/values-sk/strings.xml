@@ -567,4 +567,7 @@
     <string name="progress_saved_on_tv">Pokrok uložený v tomto TV. Lobby sa ho pokúsi znova synchronizovať.</string>
     <string name="library_load_failed">Vašu knižnicu Stremio sa nepodarilo načítať</string>
     <string name="list_added_on">Pridané %1$s</string>
+    <string name="action_details">Podrobnosti</string>
+    <string name="search_popular_unavailable">Populárne tituly nie sú dostupné.</string>
+    <string name="search_popular">Populárne</string>
 </resources>

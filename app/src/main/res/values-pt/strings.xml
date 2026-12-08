@@ -572,4 +572,7 @@
     <string name="failure_preferred_audio">nenhuma faixa de áudio compatível no seu idioma preferido</string>
     <string name="failure_advice_preferred_audio">Escolha uma fonte com seu idioma de áudio.</string>
     <string name="list_added_on">Adicionado em %1$s</string>
+    <string name="action_details">Detalhes</string>
+    <string name="search_popular_unavailable">Os títulos populares estão indisponíveis.</string>
+    <string name="search_popular">Populares</string>
 </resources>

@@ -568,4 +568,7 @@
     <string name="failure_preferred_audio">keine unterstützte Tonspur in deiner bevorzugten Sprache</string>
     <string name="failure_advice_preferred_audio">Wähle eine Quelle mit deiner Audiosprache.</string>
     <string name="list_added_on">Hinzugefügt am %1$s</string>
+    <string name="action_details">Details</string>
+    <string name="search_popular_unavailable">Beliebte Titel sind nicht verfügbar.</string>
+    <string name="search_popular">Beliebt</string>
 </resources>

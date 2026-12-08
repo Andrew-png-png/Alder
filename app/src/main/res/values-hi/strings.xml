@@ -568,4 +568,7 @@
     <string name="failure_preferred_audio">आपकी पसंदीदा भाषा में कोई समर्थित ऑडियो ट्रैक नहीं है</string>
     <string name="failure_advice_preferred_audio">अपनी ऑडियो भाषा वाला स्रोत चुनें।</string>
     <string name="list_added_on">%1$s को जोड़ा गया</string>
+    <string name="action_details">विवरण</string>
+    <string name="search_popular_unavailable">लोकप्रिय टाइटल उपलब्ध नहीं हैं।</string>
+    <string name="search_popular">लोकप्रिय</string>
 </resources>

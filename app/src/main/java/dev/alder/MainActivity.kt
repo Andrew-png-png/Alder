@@ -1412,8 +1412,13 @@ class MainActivity : Screen() {
         heroItem = item
         pageHeroes[page] = item
         if (page.isGrid) {
-            // The year sits in the facts line below the title, with the genre, seasons and ratings.
-            showHeroTitle(item, item.name, null)
+            // The year sits in the facts line below the title, with the genre, seasons and ratings. The name is text
+            // here, not the logo: on Discover the line above the posters must say what is focused.
+            heroName.text = item.name
+            heroName.maxLines = 1
+            heroName.visibility = View.VISIBLE
+            heroLogo.visibility = View.GONE
+            heroYear.visibility = View.GONE
             renderGridMetadata(item, requestLetterboxd = !changed && heroTask == null)
             browseInfo.animate().alpha(1f).setDuration(FOCUS_MS).start()
             main.post(::placeCaption)
@@ -1610,12 +1615,9 @@ class MainActivity : Screen() {
         clearHint()
     }
 
-    /** The next row's name and the caption share one line: a long caption that reaches the name hides it. */
+    /** The next row's name and the caption share one line: while a caption shows, the hint stays away. */
     private fun clearHint() {
-        if (nextRowHint.text.isEmpty() || cardCaption.visibility != View.VISIBLE) return
-        val captionEnd = cardCaption.x + cardCaption.width
-        val sameLine = cardCaption.y < nextRowHint.bottom && cardCaption.y + cardCaption.height > nextRowHint.top
-        nextRowHint.visibility = if (sameLine && captionEnd + dp(SECTION_GAP) > nextRowHint.left) View.INVISIBLE else View.VISIBLE
+        nextRowHint.visibility = if (nextRowHint.text.isEmpty() || cardCaption.visibility == View.VISIBLE) View.GONE else View.VISIBLE
     }
 
     /** One quiet line for a title in progress: the episode and its name (or, for a film, its facts), then the time left. */
@@ -1653,7 +1655,11 @@ class MainActivity : Screen() {
             override fun run() {
                 if (gen != generation || touched || isFinishing) return
                 val target = scroller.findViewWithTag<View>(tag)
-                if (target != null && target.isAttachedToWindow && target.requestFocus()) return
+                if (target != null && target.isAttachedToWindow && target.requestFocus()) {
+                    focusedSomething = true // the fallback focus at 400 ms must leave this card alone
+                    jump = false
+                    return
+                }
                 if (++tries < 20) main.postDelayed(this, 150)
             }
         }
@@ -1699,11 +1705,13 @@ class MainActivity : Screen() {
         heroLogo.maxWidth = dp(if (grid) 280 else Int.MAX_VALUE)
         browseInfo.getChildAt(0).layoutParams = LinearLayout.LayoutParams(if (grid) -1 else -2, -2)
         browseInfo.getChildAt(1).marginTop(if (grid) 12 else 8)
-        // On a grid (Discover, My Alder) only the facts line shows above the posters. The title slot stays gone too:
-        // left visible, its fixed 80 dp pushed the facts down onto the first row.
+        // On a grid (Discover, My Alder) the name and the facts line show above the posters; the description and
+        // buttons stay off, and the title slot drops its 80 dp so the two lines clear the first row.
         for (i in 0 until browseInfo.childCount) {
-            browseInfo.getChildAt(i).visibility = if (grid && i != 1) View.GONE else View.VISIBLE
+            browseInfo.getChildAt(i).visibility = if (grid && i > 1) View.GONE else View.VISIBLE
         }
+        (browseInfo.getChildAt(0) as? FrameLayout)?.minimumHeight = if (grid) 0 else dp(80)
+        heroName.maxLines = if (grid) 1 else 2
         heroAbout.maxWidth = if (p == Page.HOME) dp(HOME_SYNOPSIS_W) else if (p.hasGenreShortcuts) dp(HERO_W) else Int.MAX_VALUE
         wideRow = false
         librarySlot = null
@@ -1715,7 +1723,7 @@ class MainActivity : Screen() {
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshAddons = null
-        restorePageFocus(p, g)
+        if (jump) restorePageFocus(p, g) // a deliberate switch; hovering a tab only previews it
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
@@ -2807,8 +2815,10 @@ class MainActivity : Screen() {
 
     /** Hold OK on a Continue Watching title: choose a source yourself, or take the title off the row. */
     private fun continueMenu(item: Item) {
-        choose(item.name, listOf(getString(R.string.action_choose_source), getString(R.string.action_remove_from_continue))) { selected ->
-            if (selected == 0) return@choose play(item, pick = true)
+        choose(item.name, listOf(getString(R.string.action_details), getString(R.string.action_choose_source),
+            getString(R.string.action_remove_from_continue))) { selected ->
+            if (selected == 0) return@choose openDetails(item)
+            if (selected == 1) return@choose play(item, pick = true)
             val original = library.firstOrNull { it.optString("_id") == item.id } ?: return@choose
             val updated = JSONObject(original.toString())
             val offset = Library.hideFromContinueWatching(updated)
@@ -2874,8 +2884,7 @@ class MainActivity : Screen() {
         val next = visible.getOrNull(active + 1)
         nextRowHint.text = next?.let { "⌄  ${it.title}" } ?: ""
         if (page.polishedRail) next?.let { it.items.getOrNull(it.selected)?.let(::warm) }
-        nextRowHint.visibility = if (nextRowHint.text.isEmpty()) View.GONE else View.VISIBLE
-        nextRowHint.post(::clearHint)
+        clearHint()
     }
 
     private val focusTop = Runnable {
@@ -3018,7 +3027,9 @@ class MainActivity : Screen() {
                 } else main.post { if (!view.hasFocus()) pendingUpdate?.let { pendingUpdate = null; it() } }
             }
             // A channel has no title page to show: OK plays it, and holding OK lists its sources.
-            setOnClickListener { if (item.live) play(item) else openDetails(item) }
+            // Continue Watching plays from where it left off; everything else opens its title page. Holding OK gives
+            // the menu (Details first), the same split Stremio's board uses.
+            setOnClickListener { if (item.live || continueRow) play(item) else openDetails(item) }
             if (grid && page == Page.LIBRARY) setOnLongClickListener { listMenu(item); true }
             else if (continueRow) setOnLongClickListener { continueMenu(item); true }
             else setOnLongClickListener { rowMenu(this@Row, item); true }
