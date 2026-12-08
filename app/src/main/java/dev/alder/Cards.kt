@@ -475,6 +475,18 @@ internal class HorizontalCardRail(
         return targetScroll
     }
 
+    /** The row appears already slid to [index]: a rebuilt page must not show its way back. */
+    fun resetScrollTo(index: Int) {
+        if (index !in cards.indices) return
+        selected = index
+        anim?.cancel()
+        anim = null
+        if (scroller.width > 0 && strip.width > 0) {
+            scroller.scrollTo(railTargetScroll(index, stepPx, strip.width, scroller.width), 0)
+        }
+        if (cullLeft) showVisibleCards()
+    }
+
     fun hasCardsBeyond(targetScroll: Int, rightMarginPx: Int): Boolean =
         cards.any { it.right - targetScroll > scroller.width - rightMarginPx }
 }

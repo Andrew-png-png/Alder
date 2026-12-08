@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.TextClock
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal fun synopsisAtSentence(text: String, limit: Int): String {
@@ -442,6 +443,7 @@ class MainActivity : Screen() {
     private var restoreCatalogFocus: (() -> Unit)? = null
     private var loadMoreSections: (() -> Unit)? = null
     private var touched = false // a key was pressed since the page opened: fresh data then waits for the next visit
+    private var quietPlacement = false // a restore puts the page back without the scrolling: the rows just appear there
     private var cinemaReady = false // the cinema's title has its art and logo (or gave up waiting) and may show
     private var cinemaToken = Any()
     private var beforeCinema: View? = null // where the remote was when the cinema took over
@@ -474,7 +476,7 @@ class MainActivity : Screen() {
             override fun requestChildFocus(child: View, focused: View) {
                 super.requestChildFocus(child, focused)
                 last = focused
-                snapTo(focused)
+                if (quietPlacement) placeInstant(focused) else snapTo(focused)
             }
 
             // Rows snap into place (below) instead of scrolling just far enough, which left them cut off.
@@ -1404,7 +1406,7 @@ class MainActivity : Screen() {
             addOnLayoutChangeListener { _, _, top, _, _, _, _, _, _ ->
                 if (page.isGrid) return@addOnLayoutChangeListener
                 val minTop = if (genreStrip.visibility == View.VISIBLE) dp(HEADER_H + 44) else dp(HEADER_H - 12)
-                nextHeroMaxLines(top, minTop, heroAbout.maxLines)?.let { next -> heroAbout.post { heroAbout.maxLines = next } }
+                nextHeroMaxLines(top, minTop, heroAbout.maxLines)?.let { next -> heroAbout.post { heroAbout.maxLines = next; heroAbout.minLines = next } }
             }
         }
         return browseInfo
@@ -1552,9 +1554,12 @@ class MainActivity : Screen() {
         val synopsisLines = if (page.hasGenreShortcuts && !showResume) 3 else 2
         // Give the description its lines back only when the title changes: resetting on every re-render (a fill, a
         // rating) made the fit loop below shrink it again and again, and the name jumped up and down with it.
+        // The slot keeps its lines even when this title's words are shorter (minLines): otherwise every hover to the
+        // next title changed the block's height and the name slid up or down with it.
         if (heroAboutItem !== item) {
             heroAboutItem = item
             heroAbout.maxLines = synopsisLines
+            heroAbout.minLines = synopsisLines
         }
         val description = episode(item)?.overview?.takeIf { it.isNotBlank() } ?: item.about
         // Whole and ellipsized by the view: re-cutting it to a sentence here rewrote the text after layout on every
@@ -1691,11 +1696,14 @@ class MainActivity : Screen() {
                 val target = scroller.findViewWithTag<View>(tag)
                 if (target != null && target.isAttachedToWindow) {
                     last = target
-                    target.post { if (target.isAttachedToWindow) snapTo(target) } // after this frame's layout
-                    if (takeFocus && !focusedSomething && target.requestFocus()) {
+                    quietPlacement = true
+                    val took = takeFocus && !focusedSomething && target.requestFocus()
+                    quietPlacement = false
+                    if (took) {
                         focusedSomething = true
                         jump = false
                     }
+                    target.post { if (target.isAttachedToWindow) placeInstant(target) } // after this frame's layout
                     pageFocusTask = null
                     return
                 }
@@ -1858,6 +1866,7 @@ class MainActivity : Screen() {
                 val inSlot = currentFocus?.let { isInside(it, slot) } == true
                 val was = if (inSlot) currentFocus?.tag else null
                 library = list
+                lastHome["${profile.id}|$grid"] = prepared
                 if (p == Page.HOME) Profiles.active(this)?.let { me ->
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
@@ -1912,7 +1921,11 @@ class MainActivity : Screen() {
                     rows.firstOrNull { isInside(it.view, slot) }?.focusFirst()
             }
             val remembered = library.takeIf { it.isNotEmpty() }
-            if (grid && remembered != null) show(HomeLibrary(remembered))
+            // This screen was rebuilt (the system can do it while a title was open): paint the rows it last showed
+            // at once, before the disk read answers, so coming back never lands on an empty page.
+            val painted = lastHome["${profile.id}|$grid"]
+            if (painted != null) show(painted)
+            else if (grid && remembered != null) show(HomeLibrary(remembered))
             else {
                 val known = if (grid) emptyMap() else metas.toMap()
                 val knownFetchedAt = if (grid) emptyMap() else metaFetchedAt.toMap()
@@ -2481,21 +2494,19 @@ class MainActivity : Screen() {
         rows.clear()
         content.removeAllViews()
         val media = discover.media
+        // The grid's genre and service chips, saved on the last good answer, open Discover at once; TMDB's answer
+        // only refreshes them for next time. (Waiting for that read held the whole page — ten seconds on a slow night.)
+        val saved = discoverLists[media] ?: savedDiscoverLists(media)?.also { discoverLists[media] = it }
+        if (saved != null) discoverGrid(g, saved.first, saved.second)
         background({
-            discoverLists.getOrPut(media) {
-                // Two independent TMDB reads: asking in parallel keeps a cold Discover open one round trip shorter.
-                val reads = java.util.concurrent.Executors.newFixedThreadPool(2)
-                try {
-                    val genres = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.genres(media) }.getOrDefault(emptyList()) })
-                    val services = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.services(media) }.getOrDefault(emptyList()) })
-                    genres.get() to services.get()
-                } finally {
-                    reads.shutdown()
-                }
-            }
+            if (discoverLists.containsKey(media)) null else discoverLists.getOrPut(media) { fetchDiscoverLists(media) }
         }) { r ->
             if (g != generation) return@background
-            r.fold({ (genres, services) -> discoverGrid(g, genres, services) }) { e ->
+            r.getOrNull()?.let { lists ->
+                saveDiscoverLists(media, lists)
+                if (saved == null) discoverGrid(g, lists.first, lists.second)
+            }
+            if (saved == null) r.exceptionOrNull()?.let { e ->
                 FailureLog.record(FailureLog.Operation.CATALOG, failureOf(e))
                 content.removeAllViews()
                 val retry = failed(failureMessage(R.string.catalog_incomplete, failureOf(e))) { showDiscover(++generation) }
@@ -2503,6 +2514,39 @@ class MainActivity : Screen() {
                 retry.post { if (retry.isAttachedToWindow && currentFocus == null) retry.getChildAt(1).requestFocus() }
             }
         }
+    }
+
+    private fun fetchDiscoverLists(media: String): Pair<List<Pair<Int, String>>, List<Pair<Int, String>>> {
+        // Two independent TMDB reads: asking in parallel keeps a cold Discover open one round trip shorter.
+        val reads = java.util.concurrent.Executors.newFixedThreadPool(2)
+        return try {
+            val genres = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.genres(media) }.getOrDefault(emptyList()) })
+            val services = reads.submit(java.util.concurrent.Callable { runCatching { Tmdb.services(media) }.getOrDefault(emptyList()) })
+            genres.get() to services.get()
+        } finally {
+            reads.shutdown()
+        }
+    }
+
+    /** Discover's chips as of the last good answer; they change about never, so showing them a day old beats an empty page. */
+    private fun savedDiscoverLists(media: String): Pair<List<Pair<Int, String>>, List<Pair<Int, String>>>? = runCatching {
+        val raw = getSharedPreferences("home", MODE_PRIVATE).getString("discoverLists:$media", null) ?: return null
+        val j = JSONObject(raw)
+        fun side(key: String) = j.getJSONArray(key).let { a ->
+            (0 until a.length()).map { i -> val o = a.getJSONObject(i); o.getInt("id") to o.getString("name") }
+        }
+        side("genres") to side("services")
+    }.getOrNull()
+
+    private fun saveDiscoverLists(media: String, lists: Pair<List<Pair<Int, String>>, List<Pair<Int, String>>>) {
+        val j = JSONObject()
+            .put("genres", JSONArray().apply {
+                lists.first.forEach { (id, name) -> put(JSONObject().put("id", id).put("name", name)) }
+            })
+            .put("services", JSONArray().apply {
+                lists.second.forEach { (id, name) -> put(JSONObject().put("id", id).put("name", name)) }
+            })
+        getSharedPreferences("home", MODE_PRIVATE).edit().putString("discoverLists:$media", j.toString()).apply()
     }
 
     private fun chooseDiscover(query: DiscoverQuery) {
@@ -3066,8 +3110,14 @@ class MainActivity : Screen() {
         }
         val view: View = column(Gravity.START, heading, scroller).apply { if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0) }
 
+        private val spot: String? = if (grid) null else "${page.label}|$title"
+
         init {
             items.forEachIndexed { i, item -> rail.appendCard(makeCard(item, i)) }
+            // The page was left with the remote on some card of this row: the rebuilt row appears already slid there.
+            spot?.let { key -> rowPositions[key]?.let { got -> if (cards.isNotEmpty()) rail.selectIndex(got.coerceIn(cards.indices)) } }
+            val seed = rail.selected
+            if (seed > 0) scroller.post { rail.resetScrollTo(rail.selected) }
         }
 
         private fun makeCard(item: Item, index: Int) = MediaCardView(
@@ -3086,7 +3136,7 @@ class MainActivity : Screen() {
             live = item.live,
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
-            named = !item.live,
+            named = !item.live && page == Page.HOME,
         ).apply {
             dim(true, animate = false)
             payload = item
@@ -3131,6 +3181,7 @@ class MainActivity : Screen() {
          * card runs off the screen on purpose, to say there's more.
          */
         fun focus(index: Int) {
+            spot?.let { rowPositions[it] = index }
             val previous = selected
             rail.selectIndex(index)
             main.post { loadMoreSections?.invoke() }
@@ -3368,6 +3419,15 @@ class MainActivity : Screen() {
         scroller.smoothScrollTo(0, target)
     }
 
+    /** Same place as [snapTo], without the journey: a restored page appears already at its row. */
+    private fun placeInstant(focused: View) {
+        val rowView = rows.firstOrNull { isInside(focused, it.view) }?.view ?: return
+        val top = offsetIn(rowView)
+        val viewportHeight = scroller.height - if (page.isGrid) dp(SAFE_BOTTOM) else 0
+        val target = if (page.isGrid) gridScrollTarget(scroller.scrollY, viewportHeight, top, rowView.height) else top.coerceAtLeast(0)
+        scroller.scrollTo(0, target)
+    }
+
     private fun libraryPosterWidth() = (artW - dp(2 * PAD + LIST_GAP * (LIST_COLUMNS - 1))) / LIST_COLUMNS
 
     // ---------- memory: pictures only near the screen ----------
@@ -3504,6 +3564,10 @@ class MainActivity : Screen() {
         const val CATALOG_WAIT = 6_000
         const val ADVANCE = 20_000L // ms each cinema title shows
         const val REVEAL_WAIT = 1200L // ms the cinema waits for a title's art and logo before showing its words anyway
+        // Kept across a system rebuild of the screen: the page paints its library rows at once, before the disk
+        // read answers, and each row returns to the card the remote last had in it.
+        val lastHome = HashMap<String, HomeLibrary>()
+        val rowPositions = HashMap<String, Int>() // "page|row title" -> the card the remote last had there
     }
 }
 

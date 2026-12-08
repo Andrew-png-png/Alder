@@ -246,7 +246,7 @@ class SearchActivity : Screen() {
     private fun fetchSuggestions() {
         val query = input.text.toString().trim()
         val token = ++suggestRequest
-        if (query.length <= 2) { clearCompletions(); return }
+        if (query.isEmpty()) { clearCompletions(); return } // titles from the first letter, as Stremio does
         background({
             runCatching { QuickSearch.parse(Http.get(QuickSearch.url(query), timeoutMs = 3_000, strict = true)) }
                 .getOrDefault(emptyList())
