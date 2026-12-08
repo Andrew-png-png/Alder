@@ -374,8 +374,6 @@
     <string name="search_remove_recent">Odstrániť nedávne hľadanie?</string>
     <string name="search_remove_query">Odstrániť %1$s</string>
     <string name="search_hold_to_remove">Podržte OK na odstránenie</string>
-    <string name="search_popular_unavailable">Populárne tituly nie sú dostupné.</string>
-    <string name="search_popular">Populárne</string>
     <string name="search_unavailable">Hľadanie momentálne nie je dostupné.</string>
     <string name="search_no_matches">Žiadna zhoda · Skúste kratší názov</string>
     <plurals name="search_titles">

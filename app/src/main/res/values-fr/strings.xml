@@ -379,8 +379,6 @@
     <string name="search_remove_recent">Retirer la recherche récente ?</string>
     <string name="search_remove_query">Retirer %1$s</string>
     <string name="search_hold_to_remove">Maintenez OK pour retirer</string>
-    <string name="search_popular_unavailable">Les titres populaires sont indisponibles.</string>
-    <string name="search_popular">Populaires</string>
     <string name="search_unavailable">La recherche est indisponible pour le moment.</string>
     <string name="search_no_matches">Aucun résultat · Essayez un titre plus court</string>
     <plurals name="search_titles">

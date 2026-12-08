@@ -258,18 +258,24 @@ class DetailsActivity : Screen() {
         }
         setWindowed(root, heroArt)
 
-        // The art arrives: a touch close, settling back as the page opens (a transform only, no redraw of the art).
-        // A portrait poster is never stretched across the page: without wide art, the page opens on its dark base.
-        initialArt?.let { Images.load(it, heroArt, artWidth, urgent = true) {
-            heroArt.alpha = 1f; heroArt.scaleX = ARRIVE; heroArt.scaleY = ARRIVE
-            heroArt.enter(ART_MS).scaleX(1f).scaleY(1f).start()
-            refrost()
-        } }
+        // The art is there at the window's first frame when the card's own picture is cached; no second fade on arrival
+        // (the window animation is the arrival). A portrait poster is not stretched: it becomes a frosted backdrop.
+        (initialArt ?: poster)?.let { start ->
+            Images.load(start, heroArt, artWidth, urgent = true,
+                look = if (initialArt == null) Images.blurred else null) {
+                heroArt.alpha = 1f
+                heroArt.scaleX = 1f; heroArt.scaleY = 1f
+                refrost()
+            }
+        }
 
         fun show(m: Meta) {
             meta = m
-            val art = m.background ?: initialArt
-            if (art != null && heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true) {
+            val wide = m.background
+            val art = wide ?: m.poster ?: initialArt
+            val fromPoster = wide == null && art != null && art == (m.poster ?: poster)
+            if (art != null && heroArt.tag != art) Images.load(art, heroArt, artWidth, urgent = true,
+                look = if (fromPoster) Images.blurred else null) {
                 heroArt.enter().alpha(1f).start()
                 refrost()
             }

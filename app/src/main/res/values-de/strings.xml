@@ -378,8 +378,6 @@
     <string name="search_remove_recent">Letzte Suche entfernen?</string>
     <string name="search_remove_query">%1$s entfernen</string>
     <string name="search_hold_to_remove">OK gedrückt halten zum Entfernen</string>
-    <string name="search_popular_unavailable">Beliebte Titel sind nicht verfügbar.</string>
-    <string name="search_popular">Beliebt</string>
     <string name="search_unavailable">Die Suche ist gerade nicht verfügbar.</string>
     <string name="search_no_matches">Keine Treffer · Versuche einen kürzeren Titel</string>
     <plurals name="search_titles">

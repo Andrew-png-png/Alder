@@ -89,6 +89,7 @@ class SearchActivity : Screen() {
     private var suggestRequest = 0
     private var searchStartedAt = 0L
     private var firstRecent: View? = null
+    private val recentRows = mutableListOf<View>()
     override val backdrop get() = art
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -99,22 +100,8 @@ class SearchActivity : Screen() {
         val width = resources.displayMetrics.widthPixels / resources.displayMetrics.density
         val height = resources.displayMetrics.heightPixels / resources.displayMetrics.density
         val root = FrameLayout(this).apply { setBackgroundColor(BASE); clipChildren = false }
-        root.addView(artBack, FrameLayout.LayoutParams(-1, -1))
-        root.addView(art, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0xA60E0C0A.toInt(), 0x8C0E0C0A.toInt(), 0x660E0C0A, 0x1A0E0C0A))
-        }, FrameLayout.LayoutParams(-1, -1))
-        root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-                intArrayOf(0xF70E0C0A.toInt(), 0xBF0E0C0A.toInt(), 0x000E0C0A))
-        }, FrameLayout.LayoutParams(-1, dp(260), Gravity.BOTTOM))
-        root.addView(View(this).apply {
-            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(0x8C0E0C0A.toInt(), 0x000E0C0A))
-        }, FrameLayout.LayoutParams(-1, dp(80), Gravity.TOP))
+        // Like Stremio's TV search: only the bar and what is under it. The header is still built for its nav plumbing.
         headerBar = header()
-        root.addView(headerBar, FrameLayout.LayoutParams(-1, dp(76)))
 
         field = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
@@ -123,7 +110,7 @@ class SearchActivity : Screen() {
         field.addView(ImageView(this).apply {
             setImageResource(R.drawable.ic_search)
             imageTintList = ColorStateList.valueOf(TEXT_2)
-        }, LinearLayout.LayoutParams(dp(15), dp(15)))
+        }, LinearLayout.LayoutParams(dp(18), dp(18)))
         input = EditText(this).apply {
             id = View.generateViewId()
             hint = getString(R.string.nav_search)
@@ -132,12 +119,15 @@ class SearchActivity : Screen() {
             textSize = BODY
             setSingleLine()
             imeOptions = EditorInfo.IME_ACTION_SEARCH
+            // Our own title completions fill the keyboard strip; the TV keyboard's Slovak dictionary words are noise.
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             showSoftInputOnFocus = true // the TV's own Leanback keyboard, as Stremio uses
             background = null
             setPadding(dp(10), 0, dp(5), 0)
             setSelectAllOnFocus(false)
         }
-        field.addView(input, LinearLayout.LayoutParams(0, dp(34), 1f))
+        field.addView(input, LinearLayout.LayoutParams(0, dp(38), 1f))
         resultCount = text("", SMALL, color = TEXT_3)
         field.addView(resultCount)
         val clear = ImageView(this).apply {
@@ -162,10 +152,13 @@ class SearchActivity : Screen() {
             field.background = if (has) fieldFocused else fieldRest
         }
         input.setOnClickListener { focusField() }
-        root.addView(field, FrameLayout.LayoutParams(dp(284), dp(34)).apply { leftMargin = dp(PAD); topMargin = dp(88) })
+        // The bar spans the page, as in Stremio's search; everything below it is history or results, nothing else.
+        root.addView(field, FrameLayout.LayoutParams(dp(minOf(width - 2 * PAD, 680f).toInt()), dp(46)).apply {
+            leftMargin = dp(PAD); topMargin = dp(26)
+        })
 
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
-        root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
+        root.addView(recentBox, FrameLayout.LayoutParams(dp(560), -2).apply { leftMargin = dp(PAD); topMargin = dp(88) })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -188,9 +181,6 @@ class SearchActivity : Screen() {
             addView(heroAbout, LinearLayout.LayoutParams(dp(HERO_W), -2).apply { topMargin = dp(6) })
             visibility = View.INVISIBLE
         }
-        root.addView(hero, FrameLayout.LayoutParams(dp((width - 408).toInt()), -2).apply {
-            leftMargin = dp(360); topMargin = dp(84)
-        })
         results = column(Gravity.START).apply { setPadding(0, 0, 0, dp(32)) }
         resultsScroll = object : ScrollView(this) {
             override fun computeScrollDeltaToGetChildRectOnScreen(rect: Rect) = 0
@@ -200,9 +190,9 @@ class SearchActivity : Screen() {
             clipToOutline = true
             addView(results)
         }
-        // Runs to the screen's right edge, as Home's rows do: stopping 48 dp short sliced the last poster in half.
-        root.addView(resultsScroll, FrameLayout.LayoutParams(dp((width - 360).toInt()), dp((height - 232).toInt())).apply {
-            leftMargin = dp(360); topMargin = dp(232)
+        // Full width under the bar: results are the page once a search runs.
+        root.addView(resultsScroll, FrameLayout.LayoutParams(-1, -1).apply {
+            topMargin = dp(88)
         })
         window.setBackgroundDrawable(null)
         setContentView(root)
@@ -398,9 +388,13 @@ class SearchActivity : Screen() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (event.action == KeyEvent.ACTION_DOWN) {
             val focus = currentFocus
-            // Back from the results or the header returns to the field (and its keyboard).
+            // Back from the results or history returns to the field (and its keyboard).
             if (event.keyCode == KeyEvent.KEYCODE_BACK &&
-                (resultsScroll.hasFocus() || recentBox.hasFocus() || headerBar.hasFocus() || clearSearch.hasFocus())) {
+                ((focus != null && (isInside(focus, resultsScroll) || isInside(focus, recentBox))) ||
+                    headerBar.hasFocus() || clearSearch.hasFocus())) {
+                if (input.requestFocus()) return true
+            }
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && focus != null && isInside(focus, recentBox)) {
                 if (input.requestFocus()) return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focus === clearSearch && input.requestFocus()) return true
@@ -433,47 +427,51 @@ class SearchActivity : Screen() {
     private fun showRecent(restoreFocus: Boolean = false) {
         recentBox.removeAllViews()
         firstRecent = null
+        recentRows.clear()
         val values = recent().take(RECENT)
         if (values.isEmpty()) {
             if (restoreFocus) input.requestFocus()
             return
         }
-        recentBox.addView(caps(R.string.search_recent, TEXT_3), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
-        var firstChip: View? = null
-        values.chunked(2).forEach { pair ->
-            val line = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
-            pair.forEach { query ->
-                val chipView = chip(query).apply {
-                    textSize = SMALL
-                    maxWidth = dp(110)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    contentDescription = getString(R.string.search_recent_hint, query)
-                    setOnClickListener {
-                        input.setText(query)
-                        input.setSelection(query.length)
-                        search(true)
-                    }
-                    setOnLongClickListener {
-                        choose(getString(R.string.search_remove_recent),
-                            listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel))) { picked ->
-                            if (picked == 0) {
-                                getSharedPreferences("search", MODE_PRIVATE).edit()
-                                    .putString(recentKey(), recent().filterNot { it == query }.joinToString("\n")).apply()
-                                showRecent(restoreFocus = true)
-                            }
-                        }
-                        true
-                    }
+        recentBox.addView(caps(R.string.search_recent, TEXT_3), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+        // One full-width row per query, straight under the bar: remote-friendly, like Stremio's history list.
+        values.forEach { query ->
+            val row = text(query, BODY, color = TEXT_2).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setPadding(dp(12), 0, dp(12), 0)
+                background = rounded(android.graphics.Color.TRANSPARENT, 10)
+                contentDescription = getString(R.string.search_recent_hint, query)
+                setOnFocusChangeListener { v, has ->
+                    v.background = if (has) glass(10, true) else rounded(android.graphics.Color.TRANSPARENT, 10)
+                    v.animate().scaleX(if (has) 1.02f else 1f).scaleY(if (has) 1.02f else 1f)
+                        .setDuration(FOCUS_MS).setInterpolator(EASE_OUT).start()
                 }
-                if (firstChip == null) firstChip = chipView
-                line.addView(chipView, LinearLayout.LayoutParams(-2, dp(24)).apply { if (line.childCount > 0) marginStart = dp(5) })
+                setOnClickListener {
+                    input.setText(query)
+                    input.setSelection(query.length)
+                    clearCompletions()
+                    userMovedFocus = false
+                    search(true)
+                }
+                setOnLongClickListener {
+                    choose(getString(R.string.search_remove_recent),
+                        listOf(getString(R.string.search_remove_query, query), getString(R.string.action_cancel))) { picked ->
+                        if (picked == 0) {
+                            getSharedPreferences("search", MODE_PRIVATE).edit()
+                                .putString(recentKey(), recent().filterNot { it == query }.joinToString("\n")).apply()
+                            showRecent(restoreFocus = true)
+                        }
+                    }
+                    true
+                }
             }
-            recentBox.addView(line, LinearLayout.LayoutParams(-1, dp(27)))
+            recentRows += row
+            recentBox.addView(row, LinearLayout.LayoutParams(-1, dp(38)).apply { bottomMargin = dp(2) })
         }
         recentBox.addView(text(R.string.search_hold_to_remove, SMALL, color = TEXT_3),
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
-        firstRecent = firstChip; if (restoreFocus) (firstChip ?: input).requestFocus()
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        firstRecent = recentRows.firstOrNull(); if (restoreFocus) (firstRecent ?: input).requestFocus()
     }
 
     private fun resetBackdrop() {
@@ -555,43 +553,21 @@ class SearchActivity : Screen() {
         cards.clear()
         focused = null
         rendered = null
-        hero.visibility = View.INVISIBLE
         resetBackdrop()
         resultsScroll.scrollTo(0, 0)
         resultCount.text = ""
-        showLoading()
         if (query.isEmpty()) {
-            background({
-                val addons = Stremio.savedAddons(authKey.orEmpty()).orEmpty().ifEmpty { Stremio.addons(authKey.orEmpty()) }
-                val catalogs = addons.flatMap { it.catalogs }
-                    .filter { it.type == "movie" || it.type == "series" }
-                // Popular or trending first, then any other; one that fails or comes back empty gives way to the next.
-                var lastError: Throwable? = null
-                val found = catalogs.sortedByDescending { it.name.contains("popular", true) || it.name.contains("trending", true) }
-                    .take(4).asSequence()
-                    .map { c ->
-                        runCatching { c.addon.savedCatalog(c)?.takeIf { it.isNotEmpty() } ?: c.addon.catalog(c) }
-                            .onFailure { lastError = it }
-                            .getOrDefault(emptyList())
-                            .filterNot { isAddonMessage(it.name) }.take(PER_TYPE)
-                    }
-                    .firstOrNull { it.isNotEmpty() }.orEmpty()
-                if (found.isEmpty() && lastError != null) throw lastError!!
-                found
-            }) { answer ->
-                if (token != request) return@background
-                val error = answer.exceptionOrNull()
-                if (error != null) FailureLog.record(FailureLog.Operation.SEARCH, failureOf(error))
-                val titles = answer.getOrNull().orEmpty()
-                if (titles.isEmpty()) {
-                    results.removeAllViews()
-                    val msg = error?.let { failureMessage(R.string.search_popular_unavailable, failureOf(it)) }
-                        ?: getString(R.string.search_popular_unavailable)
-                    showFailed(msg) { search(false) }
-                } else render(linkedMapOf(getString(R.string.search_popular) to titles), "", false)
-            }
+            cards.forEach { it.unload() }
+            cards.clear()
+            results.removeAllViews()
+            firstResult = null
+            resultsAction = null
+            clearCompletions()
+            showRecent()
             return
         }
+        showLoading() // a submitted query is remembered here too, so history fills by just searching
+        remember(query)
         background({ Stremio.savedAddons(authKey.orEmpty()) ?: Stremio.addons(authKey.orEmpty()) }) { loaded ->
             if (token != request) return@background
             val addons = loaded.getOrElse {
@@ -829,7 +805,7 @@ class SearchActivity : Screen() {
     }
 
     private companion object {
-        const val RECENT = 4
+        const val RECENT = 8
         const val PER_TYPE = 12
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L

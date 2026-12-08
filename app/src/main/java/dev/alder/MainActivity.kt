@@ -266,6 +266,8 @@ class MainActivity : Screen() {
     private var lastListChip: TextView? = null
     private val navItems = mutableMapOf<Page, TextView>()
     private var page = Page.HOME
+    private val pageFocus = mutableMapOf<Page, String>()
+    private var pageFocusTask: Runnable? = null
     private val Page.isCatalog get() = this == Page.SHOWS || this == Page.MOVIES || type != null
     private val Page.hasGenreShortcuts get() = this == Page.SHOWS || this == Page.MOVIES
     private val Page.polishedRail get() = this == Page.HOME || hasGenreShortcuts
@@ -568,6 +570,7 @@ class MainActivity : Screen() {
         main.postDelayed({ if (!isFinishing) autoUpdate() }, 1_500)
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
+            (now as? MediaCardView)?.let { card -> (card.tag as? String)?.let { tag -> pageFocus[page] = tag } }
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
             // The caption names the focused card: none while the remote is up in the top bar.
@@ -598,19 +601,40 @@ class MainActivity : Screen() {
         val scale = android.provider.Settings.Global.getFloat(contentResolver,
             android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         if (scale == 0f) return
-        val mark = brand(46f).apply { alpha = 0f; scaleX = 0.94f; scaleY = 0.94f }
+        // The mark rises and settles, then an accent line draws under it: visible movement, still under 1.4 s.
+        val mark = brand(46f).apply {
+            alpha = 0f
+            translationY = dp(20).toFloat()
+            scaleX = 0.96f
+            scaleY = 0.96f
+        }
+        val line = View(this).apply {
+            background = rounded(ACCENT, 2)
+            alpha = 0f
+            scaleX = 0f
+        }
+        val stack = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            clipChildren = false
+            addView(mark, LinearLayout.LayoutParams(-2, -2))
+            addView(line, LinearLayout.LayoutParams(dp(120), dp(3)).apply { topMargin = dp(18) })
+        }
         val splash = FrameLayout(this).apply {
             background = android.graphics.drawable.ColorDrawable(BASE)
             isClickable = true // swallows a stray touch; focus stays on the page behind, so the remote is never trapped
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            addView(mark, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            addView(stack, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         }
         root.addView(splash, FrameLayout.LayoutParams(-1, -1))
-        mark.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(EASE_OUT).start()
+        mark.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f)
+            .setDuration(PAGE_MS).setInterpolator(EASE_OUT).start()
+        line.animate().alpha(1f).scaleX(1f)
+            .setStartDelay(ENTER_MS).setDuration(ENTER_MS).setInterpolator(EASE_OUT).start()
         splash.postDelayed({
             splash.animate().alpha(0f).setDuration(QUICK_MS).setInterpolator(EASE_IN)
                 .withEndAction { (splash.parent as? android.view.ViewGroup)?.removeView(splash) }.start()
-        }, 480)
+        }, 1_150)
     }
 
     /**
@@ -999,8 +1023,7 @@ class MainActivity : Screen() {
         id = View.generateViewId()
         navItems[p] = this
         gravity = Gravity.CENTER
-        compoundDrawablePadding = dp(2)
-        setPadding(dp(12), dp(4), dp(12), dp(2))
+        setPadding(dp(12), dp(4), dp(12), dp(4))
         setOnFocusChangeListener { _, has ->
             styleNav()
             main.removeCallbacks(switchPage)
@@ -1107,17 +1130,12 @@ class MainActivity : Screen() {
                 else -> TEXT_2
             })
             item.text = pageName(p)
-            // Empty 4 dp dots keep every name on one line, as the old active dot did.
-            item.setCompoundDrawablesRelative(null, null, null, GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.TRANSPARENT)
-                setBounds(0, 0, dp(4), dp(4))
-            })
             item.grow(focused, CHIP_GROW).start()
         }
         search?.let {
             it.background = if (it.isFocused) glass(NAV_R, true) else null
             it.setColorFilter(if (it.isFocused) TEXT else TEXT_2)
+            it.grow(it.isFocused, CHIP_GROW).start()
         }
     }
 
@@ -1626,6 +1644,23 @@ class MainActivity : Screen() {
 
     // ---------- pages ----------
 
+    /** Puts the remote back on the card the user left this tab on, snapping its row into view. */
+    private fun restorePageFocus(p: Page, gen: Int) {
+        val tag = pageFocus[p] ?: return
+        pageFocusTask?.let(main::removeCallbacks)
+        val task = object : Runnable {
+            var tries = 0
+            override fun run() {
+                if (gen != generation || touched || isFinishing) return
+                val target = scroller.findViewWithTag<View>(tag)
+                if (target != null && target.isAttachedToWindow && target.requestFocus()) return
+                if (++tries < 20) main.postDelayed(this, 150)
+            }
+        }
+        pageFocusTask = task
+        main.postDelayed(task, 120)
+    }
+
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
         val opened = android.os.SystemClock.uptimeMillis()
@@ -1664,8 +1699,10 @@ class MainActivity : Screen() {
         heroLogo.maxWidth = dp(if (grid) 280 else Int.MAX_VALUE)
         browseInfo.getChildAt(0).layoutParams = LinearLayout.LayoutParams(if (grid) -1 else -2, -2)
         browseInfo.getChildAt(1).marginTop(if (grid) 12 else 8)
-        for (i in 1 until browseInfo.childCount) {
-            browseInfo.getChildAt(i).visibility = if (!grid || i == 1) View.VISIBLE else View.GONE
+        // On a grid (Discover, My Alder) only the facts line shows above the posters. The title slot stays gone too:
+        // left visible, its fixed 80 dp pushed the facts down onto the first row.
+        for (i in 0 until browseInfo.childCount) {
+            browseInfo.getChildAt(i).visibility = if (grid && i != 1) View.GONE else View.VISIBLE
         }
         heroAbout.maxWidth = if (p == Page.HOME) dp(HOME_SYNOPSIS_W) else if (p.hasGenreShortcuts) dp(HERO_W) else Int.MAX_VALUE
         wideRow = false
@@ -1678,6 +1715,7 @@ class MainActivity : Screen() {
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshAddons = null
+        restorePageFocus(p, g)
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
