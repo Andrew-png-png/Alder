@@ -1380,14 +1380,36 @@ class PlayerActivity : Screen() {
     private fun updateSpeedAvailability() {
         val live = isLive()
         val available = isSpeedAvailable(isTrailer = isTrailer, isLive = live)
+        if (::speedCell.isInitialized) {
+            if (!available && speedButton.isFocused) playPause.requestFocus()
+            speedCell.visibility = if (available) View.VISIBLE else View.GONE
+            speedButton.isEnabled = available
+            speedButton.isFocusable = available
+        }
         if (!available && (speed != 1f || player.playbackParameters.speed != 1f)) {
             val reopen = speed != 1f && selectedTrackPassesAudio() && player.isCurrentMediaItemSeekable && !live
             speed = 1f
             player.setPlaybackSpeed(1f)
+            if (::speedButton.isInitialized) {
+                speedButton.text = speedLabel(1f)
+                speedButton.setTextColor(TEXT)
+            }
             if (reopen) {
                 player.stop()
                 retryAudio(null, "Audio reopened for 1× playback")
             }
+        }
+    }
+
+    /** The speeds in the shared glass list, the one in use ticked and focused; picking one plays at it. */
+    private fun openSpeedMenu() {
+        if (!isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) return
+        val note = if (passthroughOut || (speed != 1f && selectedTrackPassesAudio()))
+            getString(R.string.player_speed_passthrough_note) else null
+        choose(getString(R.string.player_speed), SPEEDS.map(::speedLabel), message = note,
+            checked = SPEEDS.indexOf(speed), widthDp = 260) { i ->
+            applySpeed(SPEEDS[i])
+            showControls(speedButton) // focus back on the button, and the controls' hide timer starts again
         }
     }
 
@@ -1411,15 +1433,21 @@ class PlayerActivity : Screen() {
             }
             SpeedChangeAction.BLOCKED_UNSEEKABLE_PASSTHROUGH -> {
                 canSeek()
+                speedButton.text = speedLabel(speed)
+                speedButton.setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
                 return
             }
             SpeedChangeAction.APPLY_IN_PLACE -> {
+                speedButton.text = speedLabel(to)
+                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
                 if (to == speed) return
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
                 player.setPlaybackSpeed(speed)
             }
             SpeedChangeAction.REOPEN_AUDIO_AND_APPLY -> {
+                speedButton.text = speedLabel(to)
+                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
                 player.stop()
@@ -1693,37 +1721,94 @@ class PlayerActivity : Screen() {
 
         val seasons = videos.map { it.season }.distinct().sortedBy { if (it == 0) Int.MAX_VALUE else it }
         var season = videos.firstOrNull { it.id == videoId }?.season ?: seasons.firstOrNull() ?: 1
+        var focusIndex = 0
 
-        fun fill() {
-            list.removeAllViews()
-            videos.filter { it.season == season }.forEach { video ->
-                val here = video.id == videoId
-                val label = video.title.ifBlank { getString(R.string.episode_number, video.episode) }
-                val row = text((if (here) "▶  " else "") + getString(R.string.player_play_episode, video.season, video.episode) +
-                    "   " + label, BODY, color = if (here) TUNGSTEN else TEXT_2).apply {
-                    isFocusable = true
-                    ellipsize = TextUtils.TruncateAt.END
-                    maxLines = 1
-                    setPadding(dp(10), dp(8), dp(10), dp(8))
-                    setOnFocusChangeListener { _, has ->
-                        background = if (has) glass(10, true) else null
-                        setTextColor(if (has || here) TEXT else TEXT_2)
-                    }
-                    setOnClickListener { playNext(target = video) }
+        // Season pills are painted here (not by pillRow) so a Left/Right on an episode row can move the mark too.
+        val seasonPills = mutableListOf<Pair<Int, TextView>>()
+        fun paintSeasons() = seasonPills.forEach { (s, pill) ->
+            val on = s == season
+            pill.background = if (on) rounded(0x3DF3D9B1.toInt(), 8) else glass(8)
+            pill.setTextColor(if (on) TUNGSTEN else TEXT_2)
+        }
+
+        lateinit var fill: (Int) -> Unit
+        fun switchTo(picked: Int, keepAt: Int) {
+            if (picked == season) return
+            season = picked
+            fill(keepAt)
+            paintSeasons()
+        }
+        // Set below, once fill exists: an episode row moves to the next season with Left/Right, at the same row.
+        var switchSeason: (Int) -> Boolean = { false }
+
+        fun episodeRow(video: Video): View {
+            val here = video.id == videoId
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isFocusable = true
+                clipChildren = false
+                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setOnFocusChangeListener { _, has -> background = if (has) glass(10, true) else null }
+                setOnClickListener { playNext(target = video) }
+                setOnKeyListener { _, code, event ->
+                    if (event.action == KeyEvent.ACTION_DOWN &&
+                        (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                        switchSeason(if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+                    } else false
                 }
-                list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
             }
-            val at = videos.filter { it.season == season }.indexOfFirst { it.id == videoId }
-            list.post { (list.getChildAt(if (at >= 0) at else 0) ?: return@post).requestFocus() }
+            val still = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = rounded(0x1AFFFFFF.toInt(), 6)
+            }
+            Images.load(video.thumbnail, still, dp(96))
+            row.addView(still, LinearLayout.LayoutParams(dp(96), dp(54)).apply { marginEnd = dp(12) })
+            // The number line is its own text: a long localized name never pushes the episode number out of view.
+            row.addView(column(Gravity.START,
+                text(episodeNumber(video.season, video.episode).orEmpty(), SMALL, color = if (here) TUNGSTEN else TEXT_3),
+                text(video.title.ifBlank { getString(R.string.episode_number, video.episode) }, BODY,
+                    color = if (here) TUNGSTEN else TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+            ), LinearLayout.LayoutParams(0, -2, 1f))
+            return row
+        }
+
+        fill = { keepAt ->
+            list.removeAllViews()
+            val inSeason = videos.filter { it.season == season }
+            inSeason.forEach { video ->
+                list.addView(episodeRow(video), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            }
+            focusIndex = if (keepAt >= 0) keepAt.coerceIn(0, (inSeason.size - 1).coerceAtLeast(0))
+                else inSeason.indexOfFirst { it.id == videoId }.coerceAtLeast(0)
+            list.post { (list.getChildAt(focusIndex) ?: return@post).requestFocus() }
+        }
+
+        switchSeason = { delta ->
+            val next = seasons.getOrNull(seasons.indexOf(season) + delta)
+            if (next != null) { switchTo(next, focusIndex); true } else false
         }
 
         if (seasons.size > 1) {
-            val labels = seasons.map { it to (if (it == 0) getString(R.string.season_specials) else getString(R.string.season_number, it)) }
-            sheet.addView(pillRow(labels, season) { picked -> season = picked; fill() },
-                LinearLayout.LayoutParams(-1, dp(30)).apply { topMargin = dp(14); bottomMargin = dp(10) })
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            seasons.forEachIndexed { i, s ->
+                // "S1", not "Season 1": the number stays readable in every language and with many seasons.
+                val pill = text("S$s", SMALL, bold = true).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    rowFocus(8, rest = { if (s == season) rounded(0x3DF3D9B1.toInt(), 8) else glass(8) }) { has ->
+                        setTextColor(if (has || s == season) TEXT else TEXT_2)
+                    }
+                    setOnClickListener { switchTo(s, keepAt = -1) }
+                }
+                seasonPills += s to pill
+                row.addView(pill, LinearLayout.LayoutParams(0, dp(30), 1f).apply { if (i < seasons.lastIndex) marginEnd = dp(5) })
+            }
+            sheet.addView(row, LinearLayout.LayoutParams(-1, dp(30)).apply { topMargin = dp(14); bottomMargin = dp(10) })
+            paintSeasons()
         }
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(10) })
-        fill()
+        fill(-1)
         options.visibility = View.VISIBLE
     }
 
@@ -2048,6 +2133,8 @@ class PlayerActivity : Screen() {
     private lateinit var length: TextView
     private lateinit var playPause: TextView
     private lateinit var audioButton: TextView
+    private lateinit var speedButton: TextView
+    private lateinit var speedCell: FrameLayout
     private lateinit var episodesButton: TextView
     private lateinit var episodesCell: FrameLayout
     private lateinit var trackStatus: TextView // "English  ·  Spanish subtitles", under the bar whenever the controls are up
@@ -2214,6 +2301,19 @@ class PlayerActivity : Screen() {
 
         audioButton = button(getString(R.string.player_audio_subtitles), R.drawable.ic_subtitles) { openOptions() }
         val streamButton = button(getString(R.string.player_change_stream), R.drawable.ic_layers) { changeStream() }
+        // Shows the speed itself rather than an icon; OK opens the list of speeds above it.
+        speedButton = button(getString(R.string.player_speed), 0) { openSpeedMenu() }.apply {
+            text = speedLabel(speed)
+            textSize = SMALL
+            typeface = text("", SMALL, bold = true).typeface // Screen.fonts is private
+            setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
+            maxLines = 1
+            includeFontPadding = false
+            setPadding(dp(2), 0, dp(2), 0)
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+            }
+        }
         playPause = button(getString(R.string.player_pause), R.drawable.ic_pause, primary = true) {
             if (player.playWhenReady) player.pause() else player.play()
         }
@@ -2225,6 +2325,7 @@ class PlayerActivity : Screen() {
         }
         nextCell = buttonCell(nextButton).apply { visibility = View.GONE }
         episodesCell = buttonCell(episodesButton).apply { visibility = if (episodic) View.VISIBLE else View.GONE }
+        speedCell = buttonCell(speedButton)
         val buttons = LinearLayout(this).apply {
             clipChildren = false // a focused button's label is wider than its cell
             clipToPadding = false
@@ -2235,6 +2336,7 @@ class PlayerActivity : Screen() {
                     gravity = Gravity.END or Gravity.TOP
                     addView(buttonCell(streamButton))
                     addView(buttonCell(audioButton))
+                    addView(speedCell)
                     addView(View(context).apply { setBackgroundColor(GLASS_EDGE) },
                         LinearLayout.LayoutParams(dp(1), dp(22)).apply { topMargin = dp(14); marginEnd = dp(10) })
                 }, LinearLayout.LayoutParams(0, -2, 1f))
@@ -2252,7 +2354,7 @@ class PlayerActivity : Screen() {
                 }, LinearLayout.LayoutParams(0, -2, 1f))
             }
         }
-        for (button in listOf(streamButton, audioButton, episodesButton, playPause, nextButton, infoButton))
+        for (button in listOf(streamButton, audioButton, speedButton, episodesButton, playPause, nextButton, infoButton))
             button.nextFocusUpId = bar.id
         playPause.id = View.generateViewId()
         bar.nextFocusDownId = playPause.id
@@ -2797,6 +2899,11 @@ class PlayerActivity : Screen() {
                 isFocusable = true
                 gravity = Gravity.CENTER
                 setPadding(dp(12), dp(4), dp(12), dp(4))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+                // The three tabs share the sheet's width: a long name shrinks to fit instead of being cut off.
+                if (android.os.Build.VERSION.SDK_INT >= 26)
+                    setAutoSizeTextTypeUniformWithConfiguration(8, 13, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
                 setOnFocusChangeListener { v, hasFocus ->
                     if (hasFocus) {
                         switchTab(i)

@@ -435,12 +435,16 @@ class DetailsActivity : Screen() {
         hero.removeAllViews()
         val title = text(m?.name ?: name, SERIF_HERO, serif = true).onArt().apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END; gravity = Gravity.BOTTOM or Gravity.START
+            includeFontPadding = false // two 40 dp lines fill the title slot exactly; padding would spill past it
             // The box is a fixed height: at large font sizes a two-line name shrinks to fit instead of clipping.
             // Android 8+ only; older TVs ellipsize the second line instead.
             if (android.os.Build.VERSION.SDK_INT >= 26)
                 setAutoSizeTextTypeUniformWithConfiguration(20, SERIF_HERO.toInt(), 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         val titleArea = FrameLayout(this).apply {
+            // The name and the logo swap inside this box, which keeps the height of the two-line name: left to wrap, it
+            // collapsed while the logo loaded and the facts, description and buttons jumped up and back down.
+            minimumHeight = dp(80)
             addView(title, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
             if (m != null) {
                 val logo = ImageView(this@DetailsActivity).apply {

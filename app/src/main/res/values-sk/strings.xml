@@ -153,7 +153,7 @@
     <string name="player_cannot_seek">Tento zdroj neumožňuje preskočiť dopredu. Zmeňte stream a skúste iný.</string>
     <string name="tab_subtitles">Titulky</string>
     <string name="tab_audio">Zvuk</string>
-    <string name="tab_sync_style">Synchronizácia a štýl</string>
+    <string name="tab_sync_style">Sync a štýl</string>
     <string name="subtitle_timing_heading">Načasovanie titulkov · %1$s</string>
     <string name="color_white">Biela</string>
     <string name="color_gray">Sivá</string>

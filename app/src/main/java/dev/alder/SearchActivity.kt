@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
@@ -87,8 +88,6 @@ class SearchActivity : Screen() {
     private val suggestTyped = Runnable { fetchSuggestions() }
     private var suggestRequest = 0
     private var searchStartedAt = 0L
-    private lateinit var suggestBox: LinearLayout
-    private val suggestionRows = mutableListOf<View>()
     private var firstRecent: View? = null
     override val backdrop get() = art
 
@@ -167,18 +166,6 @@ class SearchActivity : Screen() {
 
         recentBox = column(Gravity.START).apply { clipChildren = false; clipToPadding = false }
         root.addView(recentBox, FrameLayout.LayoutParams(dp(284), -2).apply { leftMargin = dp(PAD); topMargin = dp(132) })
-        // The title completions sit in a panel just above the TV keyboard, the way YouTube's search shows them. The
-        // activity resizes for the keyboard, so this bottom-anchored panel's edge is the keyboard's top edge.
-        suggestBox = column(Gravity.START).apply {
-            clipChildren = false
-            clipToPadding = false
-            visibility = View.GONE
-            setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = glassOver(this, 14, shade = FROST_DENSE)
-        }
-        root.addView(suggestBox, FrameLayout.LayoutParams(dp(520), -2, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = dp(PAD); bottomMargin = dp(18)
-        })
         showRecent()
 
         heroLogo = ImageView(this).apply {
@@ -226,17 +213,18 @@ class SearchActivity : Screen() {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: Editable?) {
                 clear.visibility = if (s.isNullOrEmpty()) View.GONE else View.VISIBLE
+                recentBox.visibility = if (s.isNullOrEmpty()) View.VISIBLE else View.GONE
                 // Typing only suggests titles; results wait for Search, as Stremio's TV app does. A search already in
                 // flight for the old text runs out; pressing Search replaces it.
                 main.removeCallbacks(suggestTyped)
                 if (!s.isNullOrEmpty()) main.postDelayed(suggestTyped, SUGGEST_PAUSE)
-                else { renderSuggestions(emptyList()); search(false) }
+                else { clearCompletions(); search(false) }
             }
         })
         input.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
                 main.removeCallbacks(suggestTyped)
-                renderSuggestions(emptyList()) // the keyboard's completions go with the keyboard; the results take over
+                clearCompletions() // the keyboard's completions go with the keyboard; the results take over
                 hideKeyboard()
                 search(true)
             }
@@ -248,20 +236,30 @@ class SearchActivity : Screen() {
 
     /**
      * The quick title completions Stremio's TV app shows while typing: IMDb's public suggest feed, one fast request per
-     * pause (250 ms), no add-on involved. Only real titles (an IMDb id) are kept.
+     * pause (200 ms), no add-on involved. They are handed to the input method, whose own top bar lists them — this is
+     * what Leanback's SearchBar does (InputMethodManager.displayCompletions), not a panel of ours.
      */
     private fun fetchSuggestions() {
         val query = input.text.toString().trim()
         val token = ++suggestRequest
-        if (query.length <= 2) { renderSuggestions(emptyList()); return }
+        if (query.length <= 2) { clearCompletions(); return }
         background({
             runCatching { QuickSearch.parse(Http.get(QuickSearch.url(query), timeoutMs = 3_000, strict = true)) }
                 .getOrDefault(emptyList())
         }) { answer ->
             if (token != suggestRequest || isDestroyed) return@background
-            renderSuggestions(answer.getOrDefault(emptyList()).distinctBy { it.id }.take(SUGGESTIONS))
+            showCompletions(answer.getOrDefault(emptyList()).distinctBy { it.id }.take(SUGGESTIONS).map { it.name })
         }
     }
+
+    /** The title completions in the keyboard's suggestion bar; an empty list clears it. */
+    private fun showCompletions(names: List<String>) {
+        val ime = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
+        val items = names.mapIndexed { i, name -> CompletionInfo(i.toLong(), i, name) }
+        ime.displayCompletions(input, if (items.isEmpty()) null else items.toTypedArray())
+    }
+
+    private fun clearCompletions() = showCompletions(emptyList())
 
     /** Gives the field focus and the TV's own keyboard, the way Stremio's search bar does. */
     private fun focusField() {
@@ -408,15 +406,9 @@ class SearchActivity : Screen() {
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focus === clearSearch && input.requestFocus()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focus === input && clearSearch.visibility == View.VISIBLE && clearSearch.requestFocus()) return true
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && (focus === input || focus === clearSearch)) {
-                // The field's Down goes to the completions while they are up, otherwise into the results.
-                val down = suggestionRows.firstOrNull() ?: firstRecent ?: firstResult ?: resultsAction
+                // The field's Down goes to the recent searches while they are up, otherwise into the results.
+                val down = firstRecent ?: firstResult ?: resultsAction
                 if (down?.requestFocus() == true) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && suggestionRows.firstOrNull() === focus) {
-                if (input.requestFocus()) return true
-            }
-            if (event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && suggestionRows.any { it === focus }) {
-                if ((firstResult ?: resultsAction)?.requestFocus() == true) return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && cards.any { it === focus }) {
                 if (firstResult === focus || cards.indexOfFirst { it === focus } == 0) {
@@ -548,40 +540,6 @@ class SearchActivity : Screen() {
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("type", meta.type).putExtra("id", meta.id).putExtra("name", meta.name)
             .putExtra("poster", meta.poster).putExtra("background", meta.background))
-    }
-
-    private fun renderSuggestions(list: List<Meta>) {
-        suggestBox.removeAllViews()
-        suggestionRows.clear()
-        if (list.isEmpty()) {
-            suggestBox.visibility = View.GONE
-            recentBox.visibility = if (input.text.isNullOrEmpty()) View.VISIBLE else View.GONE
-            return
-        }
-        recentBox.visibility = View.GONE
-        suggestBox.visibility = View.VISIBLE
-        val rows = list.map { meta ->
-            text((meta.name + (meta.year?.let { "$DOT${it.take(4)}" } ?: "")), BODY, color = TEXT_2).apply {
-                id = View.generateViewId()
-                isFocusable = true
-                ellipsize = TextUtils.TruncateAt.END
-                maxLines = 1
-                setPadding(dp(10), dp(7), dp(10), dp(7))
-                setOnFocusChangeListener { _, has ->
-                    background = if (has) glass(10, true) else null
-                    setTextColor(if (has) TEXT else TEXT_2)
-                    if (has) show(meta)
-                }
-                setOnClickListener { openTitle(meta) }
-            }.also {
-                suggestBox.addView(it, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
-            }
-        }
-        suggestionRows += rows
-        rows.forEachIndexed { i, row ->
-            row.nextFocusUpId = if (i == 0) input.id else rows[i - 1].id
-            row.nextFocusDownId = if (i == rows.lastIndex) View.NO_ID else rows[i + 1].id
-        }
     }
 
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
@@ -790,7 +748,6 @@ class SearchActivity : Screen() {
             setOnFocusChanged { has ->
                 dim(!has)
                 if (has) {
-                    renderSuggestions(emptyList()) // the remote is on the results now: the completions panel steps aside
                     (rail.scroller.parent as? View)?.let { group ->
                         resultsScroll.smoothScrollTo(0, group.top)
                     }

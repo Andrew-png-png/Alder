@@ -1258,7 +1258,12 @@ class MainActivity : Screen() {
     // ---------- browse: the focused title, top left ----------
 
     private fun browseInfo(): View {
-        heroName = text("", SERIF_HERO).onArt().apply { typeface = displayFont; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        heroName = text("", SERIF_HERO).onArt().apply {
+            typeface = displayFont
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            includeFontPadding = false // two 40 dp lines fill the title slot exactly; padding would spill past it
+        }
         // adjustViewBounds resets the scale type to FIT_CENTER, so FIT_START comes after it (logo on the margin).
         heroLogo = ImageView(this).apply { adjustViewBounds = true; scaleType = ImageView.ScaleType.FIT_START; maxHeight = dp(55) }
         heroYear = text("", SERIF_TITLE * 0.65f, serif = true, color = TEXT_2).onArt().apply { visibility = View.GONE }
@@ -1274,15 +1279,20 @@ class MainActivity : Screen() {
         // the first row, so Up from any other row goes straight to the row above.
         heroActions = LinearLayout(this).apply { clipChildren = false; visibility = View.GONE; addView(heroResume) }
         // No progress line here: the focused card already shows it, right below.
+        val titleSlot = FrameLayout(this).apply {
+            // The name (up to two lines) and the logo swap inside this box, which keeps the height of the two-line name.
+            // Left to wrap, the box shrank to nothing while the logo loaded and the facts and description jumped up
+            // and back down once it landed.
+            minimumHeight = dp(80)
+            addView(heroName, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+            addView(LinearLayout(this@MainActivity).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                addView(heroLogo, LinearLayout.LayoutParams(-2, -2))
+                addView(heroYear, LinearLayout.LayoutParams(-2, -2))
+            }, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
+        }
         browseInfo = column(Gravity.START,
-            FrameLayout(this).apply {
-                addView(heroName, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
-                addView(LinearLayout(this@MainActivity).apply {
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(heroLogo, LinearLayout.LayoutParams(-2, -2))
-                    addView(heroYear, LinearLayout.LayoutParams(-2, -2))
-                }, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL))
-            },
+            titleSlot,
             LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 addView(heroFacts)
