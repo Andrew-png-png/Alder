@@ -177,6 +177,7 @@
     <string name="timing_earlier_heading">Prima</string>
     <string name="timing_later_heading">Dopo</string>
     <string name="sync_while_watching">Regola i sottotitoli durante la riproduzione</string>
+    <string name="diag_title">Diagnostica</string>
     <string name="timing_reset">Azzera sincro (0.0s)</string>
     <string name="subtitle_appearance">Aspetto dei sottotitoli</string>
     <string name="subtitle_size">Dimensione</string>

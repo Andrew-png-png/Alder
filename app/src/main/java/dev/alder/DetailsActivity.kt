@@ -237,6 +237,8 @@ class DetailsActivity : Screen() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         key = authKey ?: return finish()
+        val openedAt = System.currentTimeMillis()
+        Diag.record("details $metaId: open")
         val artWidth = resources.displayMetrics.widthPixels
         heroArt = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
         hero = FrameLayout(this).apply { clipChildren = false }
@@ -326,6 +328,7 @@ class DetailsActivity : Screen() {
         background({
             (Stremio.savedAddons(key) ?: Stremio.addons(key)).savedMeta(type, metaId, episodes = true) to Stremio.savedLibrary(key)?.firstOrNull { it.optString("_id") == metaId }
         }) { result ->
+            Diag.record("details $metaId: saved ${if (result.getOrNull()?.first != null) "hit" else "miss"} in ${System.currentTimeMillis() - openedAt}ms")
             result.getOrNull()?.let { (saved, libraryItem) ->
                 if (!itemChangedHere && item == null && libraryItem != null) {
                     item = libraryItem
@@ -337,6 +340,7 @@ class DetailsActivity : Screen() {
             }
         }
         background({ Stremio.addons(key).meta(type, metaId, together = true, reportFailure = true, episodes = true) }) { result ->
+            Diag.record("details $metaId: fresh ${if (result.getOrNull() != null) "in" else "FAILED after"} ${System.currentTimeMillis() - openedAt}ms")
             val fresh = result.getOrNull()
             if (fresh != null) show(fresh)
             else if (meta == null) {

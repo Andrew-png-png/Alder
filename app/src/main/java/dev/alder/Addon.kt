@@ -144,11 +144,11 @@ class Addon(val descriptor: JSONObject) {
         // Each catalog request has its own 3 s bound; this wait must clear it or a second catalog on a cold connection
         // (Cinemeta's series search after its movie one) was cancelled before it answered, and the first search for a
         // title showed only its films until a second, warm search brought the shows.
-        val deadline = System.currentTimeMillis() + 4_500
+        val deadline = System.currentTimeMillis() + 8_000
         fun fetch(c: JSONObject): List<Meta> {
             val path = url(arrayOf("catalog", c.getString("type"), c.getString("id"))).removeSuffix(".json")
             val searchUrl = "$path/search=${Uri.encode(query)}.json"
-            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 3_000, strict = true))
+            val answer = JSONObject(Http.get(searchUrl, timeoutMs = 6_000, strict = true))
             val metas = answer.getJSONArray("metas").objects()
             // Search answers skip translation: Stremio does the same, and a 1.5 s language pass made Search feel slow.
             if (!translate) return metas.metas()

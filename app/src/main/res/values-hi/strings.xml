@@ -176,6 +176,7 @@
     <string name="timing_earlier_heading">पहले</string>
     <string name="timing_later_heading">बाद में</string>
     <string name="sync_while_watching">देखते समय सबटाइटल समायोजित करें</string>
+    <string name="diag_title">निदान</string>
     <string name="timing_reset">टाइमिंग रीसेट करें (0.0s)</string>
     <string name="subtitle_appearance">सबटाइटल का रूप</string>
     <string name="subtitle_size">आकार</string>

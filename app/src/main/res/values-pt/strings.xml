@@ -177,6 +177,7 @@
     <string name="timing_earlier_heading">Antes</string>
     <string name="timing_later_heading">Depois</string>
     <string name="sync_while_watching">Ajustar as legendas durante a reprodução</string>
+    <string name="diag_title">Diagnóstico</string>
     <string name="timing_reset">Redefinir sincronia (0.0s)</string>
     <string name="subtitle_appearance">Aparência das legendas</string>
     <string name="subtitle_size">Tamanho</string>

@@ -176,6 +176,7 @@
     <string name="timing_earlier_heading">Früher</string>
     <string name="timing_later_heading">Später</string>
     <string name="sync_while_watching">Untertitel während der Wiedergabe anpassen</string>
+    <string name="diag_title">Diagnose</string>
     <string name="timing_reset">Timing zurücksetzen (0.0s)</string>
     <string name="subtitle_appearance">Untertitel-Darstellung</string>
     <string name="subtitle_size">Größe</string>

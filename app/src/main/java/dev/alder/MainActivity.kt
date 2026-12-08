@@ -448,6 +448,7 @@ class MainActivity : Screen() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Diag.record(if (savedInstanceState == null) "main: cold start" else "main: REBUILT (was on ${lastPage ?: "?"})")
         profile = Profiles.active(this) ?: return switchProfile()
         main.postDelayed({ if (!isFinishing) whatsNewOnce() }, WHATS_NEW_WAIT)
         // Last launch's first cinema title: start its art and logo now, while the library is still being read.
@@ -565,6 +566,7 @@ class MainActivity : Screen() {
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             (now as? MediaCardView)?.let { card -> (card.tag as? String)?.let { tag -> pageFocus[page] = tag } }
+            if (navItems.values.any { it === now }) Diag.record("focus: tab bar")
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
             if (mode == Mode.CINEMA) chrome() // the top bar shows only while the remote is on it
             // The caption names the focused card: none while the remote is up in the top bar.
@@ -748,6 +750,7 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        Diag.record("main: restart on $page")
         val featured = Settings.featuredHome(this)
         val hiddenRows = Settings.hiddenRows(this)
         val hiddenRowsChanged = hiddenRows != lastHiddenRows
@@ -1707,11 +1710,13 @@ class MainActivity : Screen() {
             var tries = 0
             override fun run() {
                 if (gen != generation || isFinishing || (touched && !waitingForRow)) {
+                    Diag.record("restore ${p.label}: aborted")
                     if (pageFocusTask === this) pageFocusTask = null
                     return
                 }
                 val target = scroller.findViewWithTag<View>(tag)?.takeIf { it.isAttachedToWindow && it.height > 0 }
                 if (target != null) {
+                    Diag.record("restore ${p.label}: found after ${(tries + 1) * RESTORE_TRY_MS}ms")
                     last = target
                     if (takeFocus || pageHidden) {
                         placeInstant(target)
@@ -1729,6 +1734,7 @@ class MainActivity : Screen() {
                 }
                 if (++tries < RESTORE_GIVE_UP) main.postDelayed(this, RESTORE_TRY_MS)
                 else {
+                    Diag.record("restore ${p.label}: gave up")
                     pageFocusTask = null
                     pageFocus.remove(p) // the remembered card is gone (removed title): don't wait for it again
                     revealNow()
@@ -1747,11 +1753,13 @@ class MainActivity : Screen() {
         if (!pageHidden) return
         pageHidden = false
         scroller.alpha = 1f
+        Diag.record("page: revealed")
     }
 
     /** Opens [p] with saved answers and refreshes them in the background. */
     private fun showPage(p: Page) {
         val opened = android.os.SystemClock.uptimeMillis()
+        Diag.record("page ${p.label}")
         cancelBrowseHero()
         // Grid pages still reset their art because their layout has a separate shaded treatment. Between
         // browse tabs, keep the old hero visible until the new page has artwork ready.
@@ -1912,6 +1920,7 @@ class MainActivity : Screen() {
                 // are. A full rebuild here was the flash on coming back from Details — every poster dropped and
                 // reloaded at once, and the ones the film had pushed out of memory came back slowly.
                 if (!firstShow && idsKey == shownIds && rows.any { isInside(it.view, slot) }) {
+                    Diag.record("library: in place")
                     val fresh = (if (p == Page.HOME) cw else list).associateBy { it.optString("_id") }
                     rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { card ->
                         val item = card.payload as? Item ?: return@forEach
@@ -1929,6 +1938,7 @@ class MainActivity : Screen() {
                     } }
                     return
                 }
+                Diag.record("library: REBUILD ${if (idsKey == shownIds) "same" else "changed"}")
                 shownIds = idsKey
                 rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
                 slot.removeAllViews()
@@ -1950,8 +1960,16 @@ class MainActivity : Screen() {
                     showLibrary(slot, was)
                 }
                 if (inSlot && p == Page.HOME) {
-                    val target = was?.let { slot.findViewWithTag<View>(it) } ?: rows.firstOrNull { isInside(it.view, slot) }?.cards?.firstOrNull()
-                    if (target?.requestFocus() != true && firstRow()?.focusFirst() != true) navItems[page]?.requestFocus()
+                    // Back from the player or a title: the remote returns to its card — waited for, not raced. The
+                    // old fallback dropped to the tab bar when the first frame wasn't laid out yet.
+                    if (pageFocus[page] != null) {
+                        waitingForRow = true
+                        jump = true
+                        restorePageFocus(page, generation, takeFocus = true)
+                    } else {
+                        val target = was?.let { slot.findViewWithTag<View>(it) } ?: rows.firstOrNull { isInside(it.view, slot) }?.cards?.firstOrNull()
+                        target?.post { if (target.isAttachedToWindow) { updateImages(); target.requestFocus() } }
+                    }
                 }
                 // Continue came in after a quicker row below took the first focus: the remote starts on Continue.
                 else if (p == Page.HOME && firstShow && !touched && focusedSomething && scroller.hasFocus())

@@ -177,6 +177,7 @@
     <string name="timing_earlier_heading">Antes</string>
     <string name="timing_later_heading">Después</string>
     <string name="sync_while_watching">Ajustar los subtítulos mientras se reproduce</string>
+    <string name="diag_title">Diagnóstico</string>
     <string name="timing_reset">Restablecer sincronía (0.0s)</string>
     <string name="subtitle_appearance">Apariencia de subtítulos</string>
     <string name="subtitle_size">Tamaño</string>

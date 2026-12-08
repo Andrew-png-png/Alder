@@ -608,9 +608,9 @@ class SearchActivity : Screen() {
             val answers = arrayOfNulls<List<Meta>>(addons.size)
             var completed = 0
             val failures = arrayOfNulls<Failure>(addons.size)
-            var finished = false
+            var settledOnce = false
             fun update(final: Boolean = false) {
-                if (token != request || finished) return
+                if (token != request) return
                 val found = searchAnswersInAddonOrder(answers)
                     .filter { it.type == "movie" || it.type == "series" || it.type == "anime" }
                     .filterNot { isAddonMessage(it.name) }
@@ -631,7 +631,8 @@ class SearchActivity : Screen() {
                     // As Stremio does: the remote lands on the results as soon as the first answer draws, not when the last add-on settles.
                     render(sections, query, moveFocus && !userMovedFocus)
                 }
-                if (!settled) return
+                if (!settled || settledOnce) return
+                settledOnce = true
                 val failure = searchFailure(failures.filterNotNull(), completed, addons.size)
                 // Results that are in are complete enough: a slow add-on never turns them into an "incomplete" notice.
                 if (sections.isNotEmpty()) {
@@ -651,20 +652,23 @@ class SearchActivity : Screen() {
                 }
             }
             if (addons.isEmpty()) { update(true); return@background }
-            main.postDelayed({ if (!isDestroyed && token == request) { update(true); finished = true } }, SEARCH_WAIT)
+            // Settle the page after the slowest addon's own bound; a later answer still draws (update runs again),
+            // so a slow metadata addon's films appear under the share files instead of being dropped for good.
+            main.postDelayed({ if (!isDestroyed && token == request) update(true) }, SEARCH_WAIT)
             main.postDelayed({ if (!isDestroyed && token == request) update() }, FILE_GRACE)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query, translate = false) }
                     main.post {
-                        if (isDestroyed || token != request || finished) return@post
+                        if (isDestroyed || token != request) return@post
                         completed++
                         answer.fold({ (titles, error) ->
                             answers[index] = titles
                             failures[index] = error?.let(::failureOf)
                         }, { failures[index] = failureOf(it) })
+                        Diag.record("search ${addon.name}: " +
+                            "${answers[index]?.size ?: "fail"}${failures[index]?.let { " ($it)" }.orEmpty()}")
                         update()
-                        if (completed == addons.size) finished = true
                     }
                 }
             }
@@ -837,7 +841,7 @@ class SearchActivity : Screen() {
         const val PER_TYPE = 12
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L
-        const val SEARCH_WAIT = 6000L
+        const val SEARCH_WAIT = 8500L // the page settles after the slowest addon bound; late answers still draw
         const val FILE_GRACE = 500L
         val searchPool = Images.newestFirst(8)
     }

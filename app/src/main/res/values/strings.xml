@@ -179,6 +179,7 @@
     <string name="timing_earlier_heading">Earlier</string>
     <string name="timing_later_heading">Later</string>
     <string name="sync_while_watching">Adjust subtitles while watching</string>
+    <string name="diag_title">Diagnostics</string>
     <string name="timing_reset">Reset timing (0.0s)</string>
     <string name="subtitle_appearance">Subtitle appearance</string>
     <string name="subtitle_size">Size</string>

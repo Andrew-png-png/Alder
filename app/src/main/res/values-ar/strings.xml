@@ -181,6 +181,7 @@
     <string name="timing_earlier_heading">أبكر</string>
     <string name="timing_later_heading">لاحقًا</string>
     <string name="sync_while_watching">اضبط الترجمات أثناء المشاهدة</string>
+    <string name="diag_title">التشخيص</string>
     <string name="timing_reset">إعادة ضبط التوقيت (0.0 ث)</string>
     <string name="subtitle_appearance">مظهر الترجمة</string>
     <string name="subtitle_size">الحجم</string>

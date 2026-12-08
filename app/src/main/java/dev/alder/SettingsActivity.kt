@@ -650,6 +650,10 @@ class SettingsActivity : Screen() {
                 actionRow(getString(R.string.performance), Perf.summary(this), getString(R.string.performance_hint)) {
                     choose(getString(R.string.performance), listOf(getString(R.string.action_ok)), Perf.details(this)) {}
                 }
+                // The last things the app did, for reporting a bug on a TV that can't be attached to a debugger.
+                actionRow(getString(R.string.diag_title), AppVersion.name(this), "") {
+                    choose(getString(R.string.diag_title), listOf(getString(R.string.action_ok)), Diag.report()) {}
+                }
                 // Only while a crash waits to be sent: answered "No" on Home, or the send failed.
                 if (Crashes.sendable(this)) actionRow(getString(R.string.report_send), "", getString(R.string.report_send_hint)) {
                     sendReport { showGroup(Group.ABOUT) }
