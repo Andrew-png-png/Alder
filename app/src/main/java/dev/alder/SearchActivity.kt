@@ -230,6 +230,9 @@ class SearchActivity : Screen() {
                 main.removeCallbacks(suggestTyped)
                 clearCompletions() // the keyboard's completions go with the keyboard; the results take over
                 hideKeyboard()
+                // Submitted searches go into the history, not only ones a title was opened from: the recent list
+                // is for coming back to a search that found nothing, too.
+                input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(::remember)
                 search(true)
             }
             true
@@ -666,7 +669,7 @@ class SearchActivity : Screen() {
                             answers[index] = titles
                             failures[index] = error?.let(::failureOf)
                         }, { failures[index] = failureOf(it) })
-                        Diag.record("search ${addon.name}: " +
+                        Diag.record("search ${addon.name}(${addon.searchCatalogCount} catalogs): " +
                             "${answers[index]?.size ?: "fail"}${failures[index]?.let { " ($it)" }.orEmpty()}")
                         update()
                     }

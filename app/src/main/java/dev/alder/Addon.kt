@@ -112,13 +112,21 @@ class Addon(val descriptor: JSONObject) {
         titles
     }
 
-    /** A catalog its manifest marks as searchable by `search` alone. */
+    /**
+     * A catalog that takes `search`. Only the type and the support are required: add-on manifests differ wildly in
+     * how they declare extras (older Cinemeta builds marked genre required here, Stremio searches them anyway), and
+     * skipping them silently left Search with nothing but the share add-ons' files. A catalog that refuses the
+     * request reports a failure instead, which the diagnostics show.
+     */
     private fun supportsSearch(c: JSONObject): Boolean =
         c.optString("type") in listOf("movie", "series", "anime") &&
             "search" in (c.optJSONArray("extraRequired").strings() + c.optJSONArray("extraSupported").strings() +
-                c.optJSONArray("extra").objects().map { it.optString("name") }) &&
-            c.optJSONArray("extraRequired").strings().all { it == "search" } &&
-            c.optJSONArray("extra").objects().none { it.optBoolean("isRequired") && it.optString("name") != "search" }
+                c.optJSONArray("extra").objects().map { it.optString("name") })
+
+    /** How many catalogs take `search` at all, for the diagnostics line when an add-on answers nothing. */
+    val searchCatalogCount: Int
+        get() = manifest.optJSONArray("catalogs").objects().filter(::supportsSearch)
+            .distinctBy { it.optString("type") to it.optString("id") }.size
 
     /**
      * The first titles that answer [query], for the field's autocomplete: search catalogs only, no translation and

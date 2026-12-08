@@ -750,7 +750,18 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
-        Diag.record("main: restart on $page")
+        val focused = currentFocus?.let { view -> (view.tag as? String) ?: view.javaClass.simpleName } ?: "none"
+        Diag.record("main: restart on ${page.label}, focus=$focused")
+        // Back from a title or the player: the remote goes to its card. Android can drop the focus while the other
+        // screen is up, and the library answer that follows can rebuild the rows beneath it — both lost the place.
+        if (returnToCard) {
+            returnToCard = false
+            if (pageFocus[page] != null) {
+                waitingForRow = true
+                jump = true
+                restorePageFocus(page, generation, takeFocus = true)
+            }
+        }
         val featured = Settings.featuredHome(this)
         val hiddenRows = Settings.hiddenRows(this)
         val hiddenRowsChanged = hiddenRows != lastHiddenRows
@@ -776,6 +787,7 @@ class MainActivity : Screen() {
     private var pageFocusTask: Runnable? = null // the pending "put the page back where it was"
     private var pageHidden = false // a switching page stays unseen till its remembered card is placed: no jump into view
     private var waitingForRow = false // Down on the top bar: its own keypress must not cancel the wait for the card
+    private var returnToCard = false // a title or the player was opened from here: back returns the remote to its card
     private val revealPage = Runnable { revealNow() }
     private var lastRowMove = 0L // when a held Up/Down last stepped a row
 
@@ -3449,14 +3461,17 @@ class MainActivity : Screen() {
             .apply { if (item.resumeAt > 0L) putExtra("resumeAt", item.resumeAt) }
 
         if (pick || Settings.alwaysList(this)) {
+            returnToCard = true
             startActivity(intent)
             return
         }
 
+        returnToCard = true
         startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
     }
 
     private fun openDetails(item: Item) {
+        returnToCard = true
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name)
             .putExtra("poster", item.poster).putExtra("background", item.art).putExtra("videoId", item.videoId))
