@@ -113,7 +113,7 @@ class StreamsActivity : Screen() {
         val help = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text("OK", 9f, bold = true, color = BASE).apply {
-                background = rounded(TUNGSTEN, 3); includeFontPadding = false; setPadding(dp(4), dp(1), dp(4), dp(1))
+                background = rounded(ACCENT, 3); includeFontPadding = false; setPadding(dp(4), dp(1), dp(4), dp(1))
             })
             val preset = presetName()
             val line = getString(R.string.streams_help, preset)
@@ -430,7 +430,7 @@ class StreamsActivity : Screen() {
 
     private fun bestTag() = text(getString(R.string.streams_best_match).uppercase(), 9f, bold = true, color = BASE).apply {
         letterSpacing = 0.04f
-        background = rounded(TUNGSTEN, 3)
+        background = rounded(ACCENT, 3)
         setPadding(dp(5), dp(2), dp(5), dp(2))
     }
 
@@ -452,7 +452,7 @@ class StreamsActivity : Screen() {
                 "Hard subs" -> getString(R.string.streams_tag_hard_subs)
                 else -> tag
             }
-            detail.addView(text(words.uppercase(), 9f, bold = true, color = TUNGSTEN).apply {
+            detail.addView(text(words.uppercase(), 9f, bold = true, color = ACCENT).apply {
                 letterSpacing = 0.03f
                 background = GradientDrawable().apply {
                     setColor(Color.TRANSPARENT); cornerRadius = dp(3).toFloat(); setStroke(dp(1), 0x80F3D9B1.toInt())

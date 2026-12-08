@@ -860,7 +860,7 @@ class DetailsActivity : Screen() {
                 maxLines = 1; ellipsize = TextUtils.TruncateAt.END
             }, FrameLayout.LayoutParams(dp(225), -2, Gravity.CENTER_VERTICAL).apply { leftMargin = dp(46) })
             if (status.isNotEmpty()) row.addView(text(status, SMALL,
-                color = if (!aired) TEXT_3 else if (video.id in watched) TUNGSTEN else TEXT_2).apply { gravity = Gravity.END },
+                color = if (!aired) TEXT_3 else if (video.id in watched) ACCENT else TEXT_2).apply { gravity = Gravity.END },
                 FrameLayout.LayoutParams(dp(98), -2, Gravity.CENTER_VERTICAL or Gravity.END).apply {
                     rightMargin = dp(12)
                 })
@@ -1470,7 +1470,7 @@ class DetailsActivity : Screen() {
                             outline.setRoundRect(0, 0, view.width, view.height, dp(10).toFloat())
                     }
                 }
-                val initialsText = text(actor.initials, 9f, bold = true, color = TUNGSTEN, serif = true).apply {
+                val initialsText = text(actor.initials, 9f, bold = true, color = ACCENT, serif = true).apply {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                 }

@@ -422,7 +422,7 @@ abstract class Screen : Activity() {
         layoutParams = LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H))
     }
 
-    /** The warm-white primary action; focus lifts and grows it with a centered tungsten glow. */
+    /** The warm-white primary action; focus lifts and grows it with a centered accent glow. */
     protected fun pill(label: String, icon: Int = 0): TextView = text(label, SMALL, bold = true).apply {
         isFocusable = true
         gravity = Gravity.CENTER_VERTICAL
@@ -437,7 +437,7 @@ abstract class Screen : Activity() {
                 private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     style = Paint.Style.STROKE
                     strokeWidth = dp(1).toFloat()
-                    color = TUNGSTEN
+                    color = ACCENT
                 }
                 override fun draw(canvas: Canvas) {
                     val box = RectF(bounds)
@@ -526,12 +526,12 @@ abstract class Screen : Activity() {
         setColor(if (focused) CHIP_FOCUSED else CHIP_REST)
     }
 
-    /** A [chip]'s open state: the tungsten dot and full-strength words. */
+    /** A [chip]'s open state: the accent dot and full-strength words. */
     protected fun TextView.select(label: String, selected: Boolean) {
         isSelected = selected
         setTextColor(if (selected) TEXT else TEXT_2)
         text = if (!selected) label else android.text.SpannableString("•  $label").apply {
-            setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            setSpan(android.text.style.ForegroundColorSpan(ACCENT), 0, 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 
@@ -575,11 +575,11 @@ abstract class Screen : Activity() {
     }
 
     /** The source's tag beside a rating ("IMDb", "Letterboxd"), as tall as the letters. */
-    protected fun ratingTag(source: String = "IMDb", sp: Float = SMALL) = text(source, sp, bold = true, color = TUNGSTEN).apply {
+    protected fun ratingTag(source: String = "IMDb", sp: Float = SMALL) = text(source, sp, bold = true, color = ACCENT).apply {
         background = GradientDrawable().apply {
             cornerRadius = dp(3).toFloat()
             setColor(GLASS)
-            setStroke(dp(1), TUNGSTEN_RIM)
+            setStroke(dp(1), ACCENT_RIM)
         }
         includeFontPadding = false
         setLineSpacing(0f, 1f)
@@ -703,18 +703,18 @@ abstract class Screen : Activity() {
             val bounds = RectF(inset, inset, width - inset, height - inset)
             stroke.color = PROGRESS_TRACK
             canvas.drawArc(bounds, 0f, 360f, false, stroke)
-            stroke.color = TUNGSTEN
+            stroke.color = ACCENT
             canvas.drawArc(bounds, -90f, progress.toFloat() / max * 360f, false, stroke)
         }
     }.apply {
         require(fraction == null || (fraction.isFinite() && fraction in 0f..1f))
         isIndeterminate = fraction == null
-        indeterminateTintList = android.content.res.ColorStateList.valueOf(TUNGSTEN)
+        indeterminateTintList = android.content.res.ColorStateList.valueOf(ACCENT)
         max = 1000
         if (fraction != null) progress = (fraction * max).toInt()
     }
 
-    /** On-screen progress overlay: dark veil with a tungsten ring and status message in the center. */
+    /** On-screen progress overlay: dark veil with an accent ring and status message in the center. */
     protected fun loadingOverlay(statusText: String = getString(R.string.finding_sources)): Pair<FrameLayout, TextView> {
         val label = text(statusText, BODY, color = TEXT_2).onArt()
         val veil = FrameLayout(this).apply {
@@ -852,7 +852,7 @@ abstract class Screen : Activity() {
     }
 
     /** A thin rounded watched-so-far bar over a dark track. */
-    internal fun progressBar(progress: Float, color: Int = TUNGSTEN) = LinearLayout(this).apply {
+    internal fun progressBar(progress: Float, color: Int = ACCENT) = LinearLayout(this).apply {
         val p = progress.coerceIn(0f, 1f)
         background = rounded(PROGRESS_TRACK, 2)
         outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
@@ -874,7 +874,7 @@ abstract class Screen : Activity() {
     protected fun isInside(v: View, parent: View): Boolean = generateSequence(v) { it.parent as? View }.any { it === parent }
 
     /**
-     * A short list to pick from (a menu, a genre, a yes or no), on glass with tungsten focus, in
+     * A short list to pick from (a menu, a genre, a yes or no), on glass with accent focus, in
      * place of Android's grey dialog. [checked] gets a tick (the choice in use); the remote starts on [focus].
      */
     protected fun choose(title: String, items: List<String>, message: String? = null, checked: Int = -1,
@@ -890,9 +890,9 @@ abstract class Screen : Activity() {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(16), dp(10), dp(16), dp(10))
                 if (i == checked) {
-                    setTextColor(TUNGSTEN)
+                    setTextColor(ACCENT)
                     setCompoundDrawablesRelative(null, null, getDrawable(R.drawable.ic_check)?.mutate()?.apply {
-                        setTint(TUNGSTEN); setBounds(0, 0, dp(16), dp(16))
+                        setTint(ACCENT); setBounds(0, 0, dp(16), dp(16))
                     }, null)
                 }
                 rowFocus()
@@ -959,7 +959,7 @@ abstract class Screen : Activity() {
             addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
             val label = if (preview.isNotEmpty()) getString(R.string.whats_new_preview)
                 else getString(R.string.whats_new_version, version)
-            addView(text(label, SMALL, color = TUNGSTEN))
+            addView(text(label, SMALL, color = ACCENT))
         }
         root.addView(header, LinearLayout.LayoutParams(-1, dp(34)))
         root.addView(View(this).apply { setBackgroundColor(0x40DFB886) }, LinearLayout.LayoutParams(-1, dp(1)).apply {
@@ -1087,7 +1087,7 @@ abstract class Screen : Activity() {
                 background = panel(8, 0xFF211914.toInt(), 0xFF1C1511.toInt(), 0x42DFB886)
             }
             handoff.addView(card().apply { addView(brand(24f)) }, LinearLayout.LayoutParams(0, -2, 1f))
-            handoff.addView(text(if (handoff.layoutDirection == View.LAYOUT_DIRECTION_RTL) "←" else "→", 27f, color = TUNGSTEN).apply {
+            handoff.addView(text(if (handoff.layoutDirection == View.LAYOUT_DIRECTION_RTL) "←" else "→", 27f, color = ACCENT).apply {
                 gravity = Gravity.CENTER
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }, LinearLayout.LayoutParams(dp(42), -2))
@@ -1302,9 +1302,10 @@ abstract class Screen : Activity() {
         const val TEXT = 0xFFF3EEE6.toInt()
         const val TEXT_2 = 0xB8F3EEE6.toInt()
         const val TEXT_3 = 0x73F3EEE6
-        const val TUNGSTEN = 0xFFF3D9B1.toInt()
-        const val TUNGSTEN_RIM = 0x99F3D9B1.toInt()
-        const val TUNGSTEN_GLOW = 0x59F3D9B1
+        /** The app's one accent, used for focus, selection, the skip pill, progress and ratings tags. Change it here. */
+        const val ACCENT = 0xFFF3D9B1.toInt()
+        const val ACCENT_RIM = 0x99F3D9B1.toInt()
+        const val ACCENT_GLOW = 0x59F3D9B1
         const val GLASS = 0x4D28221C
         const val GLASS_FOCUSED = 0x3DF3EEE6 // a lit face: with no rim, the fill alone carries focus
         const val GLASS_EDGE = 0x24FFF0DC

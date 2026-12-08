@@ -525,7 +525,7 @@ class MainActivity : Screen() {
                 leftMargin = dp(PAD); bottomMargin = dp(CAPTION_BOTTOM)
             })
             cardUnderline = View(context).apply {
-                background = rounded(TUNGSTEN, 2)
+                background = rounded(ACCENT, 2)
                 visibility = View.INVISIBLE
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
@@ -923,14 +923,14 @@ class MainActivity : Screen() {
         }.apply { setPadding(dp(PAD), dp(16), dp(PAD), dp(8)) }
 
         // The profile: a small round avatar on the margin. OK opens a small menu (switch profile, settings).
-        val avatar = text(profile.name.take(1).uppercase(), SMALL, bold = true, color = TUNGSTEN).apply {
+        val avatar = text(profile.name.take(1).uppercase(), SMALL, bold = true, color = ACCENT).apply {
             id = View.generateViewId()
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
             val rest = glassOver(this, 20)
             fun style(focused: Boolean) {
                 background = if (focused) glass(20, true) else rest
-                setTextColor(TUNGSTEN)
+                setTextColor(ACCENT)
                 grow(focused).start()
             }
             style(false)
@@ -940,7 +940,7 @@ class MainActivity : Screen() {
         }
         avatarView = avatar
         val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
+            background = rounded(ACCENT, 4)
             elevation = dp(4).toFloat()
             visibility = View.GONE
         }
@@ -1088,7 +1088,7 @@ class MainActivity : Screen() {
     }
 
     /**
-     * A lit pill follows the remote (as on Search); a tungsten dot marks the open page.
+     * A lit pill follows the remote (as on Search); the open page stays a filled pill.
      */
     private fun styleNav() {
         navItems.forEach { (p, item) ->
@@ -1277,7 +1277,7 @@ class MainActivity : Screen() {
         cinemaPlay.text = getString(if (item.resume) R.string.action_resume else R.string.action_play)
         dots.removeAllViews()
         cinema.indices.forEach { i ->
-            dots.addView(View(this).apply { background = rounded(if (i == index) TUNGSTEN else TEXT_3, 3) },
+            dots.addView(View(this).apply { background = rounded(if (i == index) ACCENT else TEXT_3, 3) },
                 LinearLayout.LayoutParams(dp(if (i == index) 18 else 6), dp(6)).apply { marginStart = dp(if (i > 0) 8 else 0) })
         }
         if (item.art != null || item.settled) showArt(item) { part() } // else its details call this again

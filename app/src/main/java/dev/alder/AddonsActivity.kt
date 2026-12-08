@@ -36,7 +36,7 @@ class AddonsActivity : Screen() {
         val height = (metrics.heightPixels / metrics.density).toInt()
         val panelWidth = (width * PANEL_W).toInt()
         list = column(Gravity.START).apply { setPadding(dp(16), dp(8), dp(16), dp(20)) }
-        helpName = caps("", TUNGSTEN).onArt()
+        helpName = caps("", ACCENT).onArt()
         helpBody = text("", BODY, color = TEXT_2).onArt()
         // A shaded pane so the note stays readable over bright art.
         help = column(Gravity.START, helpName, helpBody.marginTop(8)).apply {
@@ -97,7 +97,7 @@ class AddonsActivity : Screen() {
         val guidance = getString(R.string.addons_guidance) + " " + sync
         list.addView(text(guidance, SMALL, color = TEXT_2).onArt().apply {
             text = android.text.SpannableString(guidance).apply {
-                setSpan(android.text.style.ForegroundColorSpan(TUNGSTEN), guidance.length - sync.length, guidance.length,
+                setSpan(android.text.style.ForegroundColorSpan(ACCENT), guidance.length - sync.length, guidance.length,
                     android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
         }, LinearLayout.LayoutParams(-1, -2).apply {
@@ -114,7 +114,7 @@ class AddonsActivity : Screen() {
                 return
             }
         }
-        else if (message != null) list.addView(text(message, SMALL, color = TUNGSTEN).onArt(),
+        else if (message != null) list.addView(text(message, SMALL, color = ACCENT).onArt(),
             LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(16); bottomMargin = dp(8) })
         if (!loading && addons.isEmpty() && message == null) list.addView(
             text(R.string.addons_none, BODY, color = TEXT_2).onArt(),

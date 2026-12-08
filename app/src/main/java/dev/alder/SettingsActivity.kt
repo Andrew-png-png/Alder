@@ -359,7 +359,7 @@ class SettingsActivity : Screen() {
         val root = FrameLayout(this).apply { setBackgroundColor(BASE); clipChildren = false; clipToPadding = false }
 
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
-        avatar = text(Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A", BODY, bold = true, color = TUNGSTEN).apply {
+        avatar = text(Profiles.active(this)?.name?.take(1)?.uppercase() ?: "A", BODY, bold = true, color = ACCENT).apply {
             gravity = Gravity.CENTER
             background = glass(15)
         }
@@ -477,14 +477,14 @@ class SettingsActivity : Screen() {
     }
 
     private fun addGroup(group: Group) {
-        val dot = text("•", SMALL, color = TUNGSTEN).apply { gravity = Gravity.CENTER; visibility = View.INVISIBLE }
+        val dot = text("•", SMALL, color = ACCENT).apply { gravity = Gravity.CENTER; visibility = View.INVISIBLE }
         val icon = ImageView(this).apply {
             setImageResource(group.icon)
             imageTintList = ColorStateList.valueOf(TEXT_3)
         }
         val label = text(group.words, BODY, bold = true, color = TEXT_2)
         val badge = View(this).apply {
-            background = rounded(TUNGSTEN, 3)
+            background = rounded(ACCENT, 3)
             visibility = View.GONE
         }
         val row = LinearLayout(this).apply {
@@ -694,7 +694,7 @@ class SettingsActivity : Screen() {
         val line = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(text(label, BODY, bold = true), LinearLayout.LayoutParams(-2, -2))
-            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), 8f, color = TUNGSTEN).apply {
+            if (perProfile) addView(text(getString(R.string.this_profile).uppercase(), 8f, color = ACCENT).apply {
                 setPadding(dp(5), dp(2), dp(5), dp(2))
                 background = glass(6)
             }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
@@ -707,7 +707,7 @@ class SettingsActivity : Screen() {
             rowFocus(9) { has ->
                 if (has) hint.text = help
                 elevation = if (has) dp(8).toFloat() else 0f
-                if (has && android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = TUNGSTEN_GLOW
+                if (has && android.os.Build.VERSION.SDK_INT >= 28) outlineSpotShadowColor = ACCENT_GLOW
                 focus(has)
             }
             setOnClickListener { click() }
@@ -799,7 +799,7 @@ class SettingsActivity : Screen() {
 
     private fun actionRow(label: String, value: String, help: String, perProfile: Boolean = false, click: () -> Unit): TextView {
         val display = text(if (value.isEmpty()) "›" else "$value  ›", BODY, color = TEXT_2)
-        settingRow(label, display, help, perProfile, focus = { display.setTextColor(if (it) TUNGSTEN else TEXT_2) }, click = click)
+        settingRow(label, display, help, perProfile, focus = { display.setTextColor(if (it) ACCENT else TEXT_2) }, click = click)
         return display
     }
 
@@ -839,7 +839,7 @@ class SettingsActivity : Screen() {
             words.text = if (isSwitch) c.values[index].second
                 else if (focused) "‹  " + c.values[index].second + "  ›" else c.values[index].second
             if (isSwitch) {
-                track.background = rounded(if (on) TUNGSTEN else GLASS_EDGE, 9)
+                track.background = rounded(if (on) ACCENT else GLASS_EDGE, 9)
                 knob.background = rounded(if (on) BASE else TEXT_2, 7)
                 knob.layoutParams = FrameLayout.LayoutParams(dp(13), dp(13),
                     Gravity.CENTER_VERTICAL or (if (on) Gravity.END else Gravity.START)).apply {
@@ -874,7 +874,7 @@ class SettingsActivity : Screen() {
         fun name(code: String) = if (code.isEmpty()) getString(emptyLabel) else Languages.name(code)
         val value = text("", BODY, color = TEXT_2)
         fun draw() { value.text = name(current()) + "  ›" }
-        settingRow(label, value, help, perProfile = true, focus = { value.setTextColor(if (it) TUNGSTEN else TEXT_2) }) {
+        settingRow(label, value, help, perProfile = true, focus = { value.setTextColor(if (it) ACCENT else TEXT_2) }) {
             choose(label, codes.map(::name), checked = codes.indexOf(current()).coerceAtLeast(0)) { i ->
                 prefs.edit().putString(Settings.profileKey(this, key), codes[i]).apply()
                 refresh.forEach { it() }

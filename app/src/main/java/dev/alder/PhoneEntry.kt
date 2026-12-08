@@ -111,7 +111,7 @@ internal fun phoneEntryPage(title: String, label: String, button: String, saved:
     // The House Lights tokens, as CSS.
     fun css(c: Int) = "rgba(${c shr 16 and 255},${c shr 8 and 255},${c and 255},${"%.2f".format(java.util.Locale.US, (c ushr 24) / 255f)})"
     val base = css(Screen.BASE); val text = css(Screen.TEXT); val text2 = css(Screen.TEXT_2)
-    val edge = css(Screen.GLASS_EDGE); val glass = css(Screen.GLASS_EDGE or 0x10000000); val lamp = css(Screen.TUNGSTEN)
+    val edge = css(Screen.GLASS_EDGE); val glass = css(Screen.GLASS_EDGE or 0x10000000); val lamp = css(Screen.ACCENT)
     val inner = if (saved != null) "<p>${esc(saved)}</p>"
         else "<form method=\"post\"><label>${esc(label)}<input name=\"text\" autocomplete=\"off\" autocapitalize=\"off\" " +
             "spellcheck=\"false\" autofocus></label><button>${esc(button)}</button></form>"

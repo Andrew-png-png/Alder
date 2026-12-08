@@ -284,13 +284,13 @@ class SearchActivity : Screen() {
     private fun header(): View {
         val profile = Profiles.active(this)
         val bar = FrameLayout(this).apply { setPadding(dp(PAD), dp(18), dp(PAD), dp(6)) }
-        val avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = TUNGSTEN).apply {
+        val avatar = text(profile?.name?.take(1)?.uppercase() ?: "A", SMALL, bold = true, color = ACCENT).apply {
             gravity = Gravity.CENTER
             contentDescription = getString(R.string.nav_profile)
             val rest = glassOver(this, 20)
             fun style(focused: Boolean) {
                 background = if (focused) glass(20, true) else rest
-                setTextColor(TUNGSTEN)
+                setTextColor(ACCENT)
                 grow(focused).start()
             }
             style(false)
@@ -310,7 +310,7 @@ class SearchActivity : Screen() {
             }
         }
         val dot = View(this).apply {
-            background = rounded(TUNGSTEN, 4)
+            background = rounded(ACCENT, 4)
             elevation = dp(4).toFloat()
             visibility = View.GONE
         }
@@ -335,7 +335,7 @@ class SearchActivity : Screen() {
                 setImageResource(R.drawable.ic_search)
                 imageTintList = ColorStateList.valueOf(TEXT)
             }, FrameLayout.LayoutParams(dp(17), dp(17), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(4) })
-            addView(View(this@SearchActivity).apply { background = rounded(TUNGSTEN, 3) },
+            addView(View(this@SearchActivity).apply { background = rounded(ACCENT, 3) },
                 FrameLayout.LayoutParams(dp(3), dp(3), Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(2) })
             setOnFocusChangeListener { _, has -> background = if (has) glass(18, true) else null }
             setOnClickListener { input.requestFocus() }

@@ -1434,12 +1434,12 @@ class PlayerActivity : Screen() {
             SpeedChangeAction.BLOCKED_UNSEEKABLE_PASSTHROUGH -> {
                 canSeek()
                 speedButton.text = speedLabel(speed)
-                speedButton.setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
+                speedButton.setTextColor(if (speed != 1f) ACCENT else TEXT)
                 return
             }
             SpeedChangeAction.APPLY_IN_PLACE -> {
                 speedButton.text = speedLabel(to)
-                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
+                speedButton.setTextColor(if (to != 1f) ACCENT else TEXT)
                 if (to == speed) return
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
@@ -1447,7 +1447,7 @@ class PlayerActivity : Screen() {
             }
             SpeedChangeAction.REOPEN_AUDIO_AND_APPLY -> {
                 speedButton.text = speedLabel(to)
-                speedButton.setTextColor(if (to != 1f) TUNGSTEN else TEXT)
+                speedButton.setTextColor(if (to != 1f) ACCENT else TEXT)
                 speed = to
                 Settings.pickedInPlayer(this, metaId, speed = to)
                 player.stop()
@@ -1595,7 +1595,7 @@ class PlayerActivity : Screen() {
         prepared = false
         stallPanel.removeAllViews()
         val card = column(Gravity.START,
-            caps(R.string.player_source_failed, TUNGSTEN),
+            caps(R.string.player_source_failed, ACCENT),
             text(failureMessage(R.string.player_try_another, reason), SERIF_TITLE, serif = true).marginTop(6),
             pill(R.string.player_other_sources).apply { setOnClickListener { changeStream() } }.marginTop(12)
         ).apply {
@@ -1728,7 +1728,7 @@ class PlayerActivity : Screen() {
         fun paintSeasons() = seasonPills.forEach { (s, pill) ->
             val on = s == season
             pill.background = if (on) rounded(0x3DF3D9B1.toInt(), 8) else glass(8)
-            pill.setTextColor(if (on) TUNGSTEN else TEXT_2)
+            pill.setTextColor(if (on) ACCENT else TEXT_2)
         }
 
         lateinit var fill: (Int) -> Unit
@@ -1766,9 +1766,9 @@ class PlayerActivity : Screen() {
             row.addView(still, LinearLayout.LayoutParams(dp(96), dp(54)).apply { marginEnd = dp(12) })
             // The number line is its own text: a long localized name never pushes the episode number out of view.
             row.addView(column(Gravity.START,
-                text(episodeNumber(video.season, video.episode).orEmpty(), SMALL, color = if (here) TUNGSTEN else TEXT_3),
+                text(episodeNumber(video.season, video.episode).orEmpty(), SMALL, color = if (here) ACCENT else TEXT_3),
                 text(video.title.ifBlank { getString(R.string.episode_number, video.episode) }, BODY,
-                    color = if (here) TUNGSTEN else TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
+                    color = if (here) ACCENT else TEXT).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END },
             ), LinearLayout.LayoutParams(0, -2, 1f))
             return row
         }
@@ -1845,7 +1845,7 @@ class PlayerActivity : Screen() {
         val content = column(Gravity.START).apply {
             setPadding(dp(18), dp(14), dp(18), dp(14))
             background = videoGlass(14)
-            addView(caps(R.string.player_still_watching, TUNGSTEN).onArt())
+            addView(caps(R.string.player_still_watching, ACCENT).onArt())
             addView(text(title, SERIF_HERO, serif = true).onArt().apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END },
                 LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             addView(text(why, SMALL, color = TEXT_2).onArt(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
@@ -2162,7 +2162,7 @@ class PlayerActivity : Screen() {
         cornerRadius = dp(12).toFloat()
         if (snapMode) {
             setColor(0xE60E0C0A.toInt())
-            setStroke(dp(1), Screen.TUNGSTEN_RIM)
+            setStroke(dp(1), Screen.ACCENT_RIM)
         } else {
             setColor(0xCC0E0C0A.toInt())
         }
@@ -2172,7 +2172,7 @@ class PlayerActivity : Screen() {
         if (chapterSnapMode == enabled) return
         chapterSnapMode = enabled
         chapterPill.background = pillBackground(enabled)
-        chapterPill.setTextColor(if (enabled) Screen.TUNGSTEN else Screen.TEXT_2)
+        chapterPill.setTextColor(if (enabled) Screen.ACCENT else Screen.TEXT_2)
         bar.invalidate()
         if (shown) updateProgress()
     }
@@ -2204,7 +2204,7 @@ class PlayerActivity : Screen() {
             addView(pauseBadges, wrap())
         }
         pauseInfo = column(Gravity.START).apply {
-            if (isTrailer) addView(caps(R.string.action_trailer, TUNGSTEN).onArt())
+            if (isTrailer) addView(caps(R.string.action_trailer, ACCENT).onArt())
             addView(pauseTitle, LinearLayout.LayoutParams(dp(640), -2).apply { if (isTrailer) topMargin = dp(6) })
             addView(pauseMetaRow, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(6) })
         }
@@ -2306,7 +2306,7 @@ class PlayerActivity : Screen() {
             text = speedLabel(speed)
             textSize = SMALL
             typeface = text("", SMALL, bold = true).typeface // Screen.fonts is private
-            setTextColor(if (speed != 1f) TUNGSTEN else TEXT)
+            setTextColor(if (speed != 1f) ACCENT else TEXT)
             maxLines = 1
             includeFontPadding = false
             setPadding(dp(2), 0, dp(2), 0)
@@ -2453,8 +2453,8 @@ class PlayerActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
-                addView(dolbyIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(13), dp(9)).apply { marginEnd = dp(5) })
-                addView(text("DOLBY ${b.label}", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(dolbyIcon(if (b.accent) ACCENT else TEXT), LinearLayout.LayoutParams(dp(13), dp(9)).apply { marginEnd = dp(5) })
+                addView(text("DOLBY ${b.label}", 9.5f, bold = true, color = if (b.accent) ACCENT else TEXT).apply {
                     includeFontPadding = false
                     letterSpacing = 0.06f
                 }, wrap())
@@ -2463,9 +2463,9 @@ class PlayerActivity : Screen() {
                 gravity = Gravity.CENTER_VERTICAL
                 background = frame
                 setPadding(dp(6), 0, dp(6), 0)
-                addView(dtsIcon(if (b.accent) TUNGSTEN else TEXT), LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(4) })
+                addView(dtsIcon(if (b.accent) ACCENT else TEXT), LinearLayout.LayoutParams(dp(9), dp(9)).apply { marginEnd = dp(4) })
                 val suffix = when (b.label) { "HD" -> "-HD"; "X" -> ":X"; else -> "" }
-                addView(text("DTS$suffix", 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT).apply {
+                addView(text("DTS$suffix", 9.5f, bold = true, color = if (b.accent) ACCENT else TEXT).apply {
                     includeFontPadding = false
                     letterSpacing = 0.06f
                 }, wrap())
@@ -2486,10 +2486,10 @@ class PlayerActivity : Screen() {
                 FrameLayout(this).apply {
                     background = frame
                     setPadding(dp(5), 0, dp(5), 0)
-                    addView(torboxIcon(TUNGSTEN), FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
+                    addView(torboxIcon(ACCENT), FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER))
                 }
             } else {
-                text(b.code ?: b.label, 9.5f, bold = true, color = TUNGSTEN).apply {
+                text(b.code ?: b.label, 9.5f, bold = true, color = ACCENT).apply {
                     gravity = Gravity.CENTER
                     includeFontPadding = false
                     letterSpacing = 0.04f
@@ -2497,7 +2497,7 @@ class PlayerActivity : Screen() {
                     setPadding(dp(6), 0, dp(6), 0)
                 }
             }
-            BadgeBrand.NONE -> text(b.label, 9.5f, bold = true, color = if (b.accent) TUNGSTEN else TEXT_2).apply {
+            BadgeBrand.NONE -> text(b.label, 9.5f, bold = true, color = if (b.accent) ACCENT else TEXT_2).apply {
                 gravity = Gravity.CENTER
                 includeFontPadding = false
                 letterSpacing = 0.05f
@@ -2865,7 +2865,7 @@ class PlayerActivity : Screen() {
                 isFocused -> GradientDrawable().apply {
                     setColor(ROW_FOCUSED)
                     cornerRadius = dp(13).toFloat()
-                    setStroke(dp(1), TUNGSTEN_RIM)
+                    setStroke(dp(1), ACCENT_RIM)
                 }
                 isSelected -> GradientDrawable().apply {
                     setColor(0x3DF3D9B1.toInt())
@@ -2878,7 +2878,7 @@ class PlayerActivity : Screen() {
             }
             pill.setTextColor(when {
                 isFocused -> TEXT
-                isSelected -> TUNGSTEN
+                isSelected -> ACCENT
                 else -> TEXT_2
             })
         }
@@ -2952,7 +2952,7 @@ class PlayerActivity : Screen() {
             val label = timing(subDelay)
             syncTimingHeader?.text = getString(R.string.subtitle_timing_heading, label).uppercase()
             quickTimingValue?.text = label
-            timingResetPills.forEach { it.setTextColor(if (subDelay != 0L) TUNGSTEN else TEXT_3) }
+            timingResetPills.forEach { it.setTextColor(if (subDelay != 0L) ACCENT else TEXT_3) }
         }
 
         fun adjustTiming(delta: Long) {
@@ -2998,7 +2998,7 @@ class PlayerActivity : Screen() {
             val pills = mutableListOf<TextView>()
             colors.forEachIndexed { idx, (colorValue, colorLabel) ->
                 val isCur = currentSubColor == colorValue
-                val p = text(colorLabel, SMALL, bold = true, color = if (isCur) TUNGSTEN else TEXT_2).apply {
+                val p = text(colorLabel, SMALL, bold = true, color = if (isCur) ACCENT else TEXT_2).apply {
                     gravity = Gravity.CENTER
                     maxLines = 1
                     background = if (isCur) rounded(0x3DF3D9B1.toInt(), 8) else glass(8)
@@ -3016,7 +3016,7 @@ class PlayerActivity : Screen() {
                 pills.forEachIndexed { i, pill ->
                     val active = colors[i].first == currentSubColor
                     pill.background = if (active) rounded(0x3DF3D9B1.toInt(), 8) else glass(8)
-                    pill.setTextColor(if (active) TUNGSTEN else TEXT_2)
+                    pill.setTextColor(if (active) ACCENT else TEXT_2)
                 }
             }
             return row
@@ -3031,7 +3031,7 @@ class PlayerActivity : Screen() {
             rowFocus(8, rest = { glass(8) }) { has ->
                 setTextColor(when {
                     has -> TEXT
-                    isReset && subDelay != 0L -> TUNGSTEN
+                    isReset && subDelay != 0L -> ACCENT
                     isReset -> TEXT_3
                     else -> TEXT_2
                 })
@@ -3064,7 +3064,7 @@ class PlayerActivity : Screen() {
             onClick: () -> Unit
         ): Pair<LinearLayout, TrackRowHolder> {
             val check = View(this).apply {
-                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TUNGSTEN) }
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) }
                 visibility = if (isSelected) View.VISIBLE else View.INVISIBLE
             }
             val name = text(track.name, BODY, color = if (isSelected) TEXT else TEXT_2).apply {
@@ -3080,7 +3080,7 @@ class PlayerActivity : Screen() {
                 isRecent -> getString(R.string.track_recent)
                 else -> ""
             }
-            val badge = text(badgeText, 10f, bold = true, color = if (isSelected) TUNGSTEN else TEXT_2).apply {
+            val badge = text(badgeText, 10f, bold = true, color = if (isSelected) ACCENT else TEXT_2).apply {
                 setPadding(dp(5), dp(1), dp(5), dp(1))
                 background = rounded(if (isSelected) 0x3DF3D9B1.toInt() else 0x22FFFFFF.toInt(), 4)
                 visibility = if (badgeText.isNotEmpty()) View.VISIBLE else View.GONE
@@ -3102,7 +3102,7 @@ class PlayerActivity : Screen() {
                     v.background = if (hasFocus) GradientDrawable().apply {
                         setColor(ROW_FOCUSED)
                         cornerRadius = dp(8).toFloat()
-                        setStroke(dp(1), TUNGSTEN_RIM)
+                        setStroke(dp(1), ACCENT_RIM)
                     } else trackRowRest(holder.isSelected)
                     name.setTextColor(if (hasFocus || holder.isSelected) TEXT else TEXT_2)
                 }
@@ -3227,7 +3227,7 @@ class PlayerActivity : Screen() {
                         else -> ""
                     }
                     holder.badge.text = badgeLabel
-                    holder.badge.setTextColor(if (isSel) TUNGSTEN else TEXT_2)
+                    holder.badge.setTextColor(if (isSel) ACCENT else TEXT_2)
                     holder.badge.background = rounded(if (isSel) 0x3DF3D9B1.toInt() else 0x22FFFFFF.toInt(), 4)
                     holder.badge.visibility = if (badgeLabel.isNotEmpty()) View.VISIBLE else View.GONE
 
@@ -3357,7 +3357,7 @@ class PlayerActivity : Screen() {
                     else -> ""
                 }
                 holder.badge.text = badgeLabel
-                holder.badge.setTextColor(if (isSel) TUNGSTEN else TEXT_2)
+                holder.badge.setTextColor(if (isSel) ACCENT else TEXT_2)
                 holder.badge.background = rounded(if (isSel) 0x3DF3D9B1.toInt() else 0x22FFFFFF.toInt(), 4)
                 holder.badge.visibility = if (badgeLabel.isNotEmpty()) View.VISIBLE else View.GONE
 
@@ -3427,7 +3427,7 @@ class PlayerActivity : Screen() {
                 layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(12), 0, dp(8)) }
             })
             var clearOn = dialogueProcessor.enabled
-            val clearStatus = text(if (clearOn) R.string.state_on else R.string.state_off, 10f, bold = true, color = if (clearOn) TUNGSTEN else TEXT_3).apply {
+            val clearStatus = text(if (clearOn) R.string.state_on else R.string.state_off, 10f, bold = true, color = if (clearOn) ACCENT else TEXT_3).apply {
                 setPadding(dp(7), dp(2), dp(7), dp(2))
                 background = rounded(if (clearOn) 0x3DF3D9B1.toInt() else 0x1AFFFFFF.toInt(), 4)
             }
@@ -3450,7 +3450,7 @@ class PlayerActivity : Screen() {
                     dialogueProcessor.enabled = clearOn
                     Settings.setClearDialogue(this@PlayerActivity, clearOn)
                     clearStatus.text = getString(if (clearOn) R.string.state_on else R.string.state_off)
-                    clearStatus.setTextColor(if (clearOn) TUNGSTEN else TEXT_3)
+                    clearStatus.setTextColor(if (clearOn) ACCENT else TEXT_3)
                     clearStatus.background = rounded(if (clearOn) 0x3DF3D9B1.toInt() else 0x1AFFFFFF.toInt(), 4)
                 }
             }
@@ -3459,7 +3459,7 @@ class PlayerActivity : Screen() {
 
         // Sync & Style tab setup
         fun timingHeading(delay: Long) = getString(R.string.subtitle_timing_heading, timing(delay))
-        val timingHeader = caps(timingHeading(subDelay), TUNGSTEN)
+        val timingHeader = caps(timingHeading(subDelay), ACCENT)
         syncTimingHeader = timingHeader
         syncPanel.addView(timingHeader, wrap().apply { topMargin = dp(4); bottomMargin = dp(8) })
 
@@ -3510,7 +3510,7 @@ class PlayerActivity : Screen() {
         syncPanel.addView(divider().apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(4), 0, dp(10)) }
         })
-        syncPanel.addView(caps(R.string.subtitle_appearance, TUNGSTEN), wrap().apply { bottomMargin = dp(8) })
+        syncPanel.addView(caps(R.string.subtitle_appearance, ACCENT), wrap().apply { bottomMargin = dp(8) })
 
         syncPanel.addView(caps(R.string.subtitle_size, TEXT_3), wrap().apply { bottomMargin = dp(4) })
         val sizes = listOf(80 to R.string.size_small, 100 to R.string.size_medium, 130 to R.string.size_large,
@@ -3536,7 +3536,7 @@ class PlayerActivity : Screen() {
         syncPanel.addView(divider().apply {
             layoutParams = LinearLayout.LayoutParams(-1, dp(1)).apply { setMargins(0, dp(4), 0, dp(10)) }
         })
-        syncPanel.addView(caps(R.string.picture_fit, TUNGSTEN), wrap().apply { bottomMargin = dp(6) })
+        syncPanel.addView(caps(R.string.picture_fit, ACCENT), wrap().apply { bottomMargin = dp(6) })
         val fits = listOf("fit" to getString(R.string.picture_fit_fit), "zoom" to getString(R.string.picture_fit_zoom),
             "stretch" to getString(R.string.picture_fit_stretch))
         syncPanel.addView(pillRow(fits, Settings.pictureFit(this)) { fit ->
@@ -3672,7 +3672,7 @@ class PlayerActivity : Screen() {
     private fun timing(delay: Long) = formatTiming(delay, getString(R.string.timing_on_time),
         getString(R.string.timing_earlier), getString(R.string.timing_later))
 
-    /** One choice as a row of pills (subtitle size, background box, picture fit); the picked one is in tungsten. */
+    /** One choice as a row of pills (subtitle size, background box, picture fit); the picked one is in the accent. */
     private fun <T> pillRow(options: List<Pair<T, String>>, current: T, gap: Int = 5, pick: (T) -> Unit): LinearLayout {
         var chosen = current
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -3689,7 +3689,7 @@ class PlayerActivity : Screen() {
         fun paint() = pills.forEachIndexed { i, pill ->
             val on = options[i].first == chosen
             pill.background = if (on) rounded(0x3DF3D9B1.toInt(), 8) else glass(8)
-            pill.setTextColor(if (on) TUNGSTEN else TEXT_2)
+            pill.setTextColor(if (on) ACCENT else TEXT_2)
         }
         pills.forEachIndexed { i, pill -> pill.setOnClickListener { chosen = options[i].first; pick(chosen); paint() } }
         paint()
@@ -3777,7 +3777,7 @@ class PlayerActivity : Screen() {
     }
 }
 
-/** Tungsten playback progress over a dark track, with a warm-white knob on focus. */
+/** Accent playback progress over a dark track, with a warm-white knob on focus. */
 private class SeekBar(context: Context) : View(context) {
     private var position = 0L
     private var buffered = 0L
@@ -3849,8 +3849,8 @@ private class SeekBar(context: Context) : View(context) {
             val trackW = width - 2 * knob
             val centerX = knob + trackW * pulseFraction
             val halfSpan = trackW * 0.22f
-            paint.color = Screen.TUNGSTEN
-            paint.setShadowLayer(6 * d, 0f, 0f, Screen.TUNGSTEN_GLOW)
+            paint.color = Screen.ACCENT
+            paint.setShadowLayer(6 * d, 0f, 0f, Screen.ACCENT_GLOW)
             canvas.drawRoundRect((centerX - halfSpan).coerceAtLeast(knob), y - line / 2,
                 (centerX + halfSpan).coerceAtMost(width - knob), y + line / 2, line / 2, line / 2, paint)
             paint.clearShadowLayer()
@@ -3872,8 +3872,8 @@ private class SeekBar(context: Context) : View(context) {
         }
 
         stretch(x(buffered), 0x73F3EEE6)
-        paint.setShadowLayer(4 * d, 0f, 0f, Screen.TUNGSTEN_GLOW)
-        stretch(x(position), Screen.TUNGSTEN)
+        paint.setShadowLayer(4 * d, 0f, 0f, Screen.ACCENT_GLOW)
+        stretch(x(position), Screen.ACCENT)
         paint.clearShadowLayer()
 
         // Marker ticks along the bar
@@ -3886,7 +3886,7 @@ private class SeekBar(context: Context) : View(context) {
                     val mx = x(m.timeMs)
                     paint.color = 0xFF0E0C0A.toInt()
                     canvas.drawRect(mx - gapHalf, y - line / 2 - 1f, mx + gapHalf, y + line / 2 + 1f, paint)
-                    paint.color = if (m.type != MarkerType.CHAPTER) Screen.TUNGSTEN else 0xCCF3EEE6.toInt()
+                    paint.color = if (m.type != MarkerType.CHAPTER) Screen.ACCENT else 0xCCF3EEE6.toInt()
                     canvas.drawRect(mx - tickHalf, y - line / 2 - tickExtra, mx + tickHalf, y + line / 2 + tickExtra, paint)
                 }
             }

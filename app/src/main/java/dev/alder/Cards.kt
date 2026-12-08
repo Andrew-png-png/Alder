@@ -211,7 +211,7 @@ internal class MediaCardView(
             badgeView?.let { removeView(it); badgeView = null }
             return
         }
-        val view = badgeView ?: screen.text("", Screen.SMALL, bold = true, color = Screen.TUNGSTEN).apply {
+        val view = badgeView ?: screen.text("", Screen.SMALL, bold = true, color = Screen.ACCENT).apply {
             gravity = Gravity.CENTER
             background = screen.rounded(Screen.BASE, 12)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO

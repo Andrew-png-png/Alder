@@ -151,7 +151,7 @@ class ProfilesActivity : Screen() {
         }
         profiles.forEach { p ->
             val signedOut = Profiles.signedOut(this, p.id).takeIf { it }
-                ?.let { text(R.string.profiles_sign_in_again, SMALL, color = TUNGSTEN).apply { gravity = Gravity.CENTER } }
+                ?.let { text(R.string.profiles_sign_in_again, SMALL, color = ACCENT).apply { gravity = Gravity.CENTER } }
             tiles.addView(tile(p, signedOut) { focus(p) }.apply {
                 setOnClickListener { enter(p) }
                 setOnLongClickListener { showMenu(p); true }
@@ -213,7 +213,7 @@ class ProfilesActivity : Screen() {
         }
         // No ring: like the top bar, a dot under the name marks the remote's portrait.
         val dot = View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(TUNGSTEN) }
+            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(ACCENT) }
             visibility = View.INVISIBLE
         }
         val name = text(if (add) getString(R.string.action_add) else profile?.name.orEmpty().replaceFirstChar { it.titlecase() } + if (profile?.pin != null) "  🔒" else "",
@@ -283,7 +283,7 @@ class ProfilesActivity : Screen() {
         backTo = ::showPicker
         val previewName = text(p.name, BODY, bold = true).apply { gravity = Gravity.CENTER }
         val avatar = onboardingAvatar(p.name.firstOrNull()?.uppercase().orEmpty(), 100, p.color)
-        val error = text("", SMALL, color = TUNGSTEN)
+        val error = text("", SMALL, color = ACCENT)
         val (name, keyboard, firstKey) = nameEntry(p.name) { typed ->
             previewName.text = typed
             avatar.text = typed.firstOrNull()?.uppercase().orEmpty()
@@ -400,7 +400,7 @@ class ProfilesActivity : Screen() {
         val first = Profiles.all(this).isEmpty()
         val previewName = text(draftName, BODY, bold = true).apply { gravity = Gravity.CENTER }
         val avatar = onboardingAvatar(draftName.firstOrNull()?.uppercase().orEmpty(), 100, draftColor)
-        val error = text("", SMALL, color = TUNGSTEN)
+        val error = text("", SMALL, color = ACCENT)
         val (name, keyboard, firstKey) = nameEntry(draftName) { typed ->
             previewName.text = typed
             avatar.text = typed.firstOrNull()?.uppercase().orEmpty()
@@ -422,7 +422,7 @@ class ProfilesActivity : Screen() {
                 isFocusable = true
                 fun face(focused: Boolean) = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL; setColor(color)
-                    if (focused) setStroke(dp(2), TUNGSTEN)
+                    if (focused) setStroke(dp(2), ACCENT)
                 }
                 background = face(false)
                 setOnFocusChangeListener { view, focused -> view.background = face(focused) }
@@ -440,7 +440,7 @@ class ProfilesActivity : Screen() {
             text(R.string.profiles_name_colour, BODY, color = TEXT_2).marginTop(4),
             name.apply { layoutParams = LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(16) } },
             keyboard.apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) } },
-            caps(R.string.profiles_portrait_colour, TUNGSTEN).marginTop(13),
+            caps(R.string.profiles_portrait_colour, ACCENT).marginTop(13),
             swatches.marginTop(7),
             error.marginTop(5),
             next.marginTop(7),
@@ -667,7 +667,7 @@ class ProfilesActivity : Screen() {
                 addView(text(getString(if (total > 2) R.string.profiles_step_new else R.string.profiles_step_welcome, step), SMALL, color = TEXT_2))
                 repeat(total) { index -> addView(View(this@ProfilesActivity).apply {
                     background = GradientDrawable().apply {
-                        shape = GradientDrawable.OVAL; setColor(if (index < current) TUNGSTEN else GLASS_EDGE)
+                        shape = GradientDrawable.OVAL; setColor(if (index < current) ACCENT else GLASS_EDGE)
                     }
                 }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { marginStart = dp(5) }) }
             }, android.widget.FrameLayout.LayoutParams(-1, dp(58), Gravity.TOP))
