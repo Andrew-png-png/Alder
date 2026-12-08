@@ -608,7 +608,7 @@ class SearchActivity : Screen() {
             fun update(final: Boolean = false) {
                 if (token != request || finished) return
                 val found = searchAnswersInAddonOrder(answers)
-                    .filter { it.type == "movie" || it.type == "series" }
+                    .filter { it.type == "movie" || it.type == "series" || it.type == "anime" }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
                 val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }

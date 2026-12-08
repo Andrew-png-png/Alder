@@ -802,13 +802,22 @@ class DetailsActivity : Screen() {
         fillGuide()
     }
 
+    /** From an episode row, Left/Right opens the previous or next season with the same row under the focus. */
+    private fun stepGuideSeason(delta: Int, row: Int) {
+        val seasons = meta?.videos.orEmpty().map { it.season }.distinct()
+        val next = seasons.getOrNull(seasons.indexOf(selectedSeason) + delta) ?: return
+        selectedSeason = next
+        fillGuide()
+        episodeRows.getOrNull(row.coerceIn(0, (episodeRows.size - 1).coerceAtLeast(0)))?.requestFocus()
+    }
+
     private fun fillGuide() {
         val videos = meta?.videos.orEmpty()
         val seasons = videos.map { it.season }.distinct()
         seasonStrip.removeAllViews()
         seasonButtons = seasons.associateWith { season ->
-            chip(if (season == selectedSeason) seasonName(season)
-                else if (season == 0) getString(R.string.season_specials) else season.toString(), season == selectedSeason).apply {
+            // "S1" reads in every language and with many seasons; the long "Séria 1" was cut off in Slovak.
+            chip("S$season", season == selectedSeason).apply {
                 setOnClickListener {
                     selectedSeason = season
                     fillGuide()
@@ -1804,7 +1813,8 @@ class DetailsActivity : Screen() {
                 }
                 val at = episodeRows.indexOf(focused)
                 if (at >= 0) when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> return true
+                    KeyEvent.KEYCODE_DPAD_LEFT -> { stepGuideSeason(-1, at); return true }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> { stepGuideSeason(1, at); return true }
                     KeyEvent.KEYCODE_DPAD_UP -> if (at == 0) { seasonButtons[selectedSeason]?.requestFocus(); return true }
                     KeyEvent.KEYCODE_DPAD_DOWN -> if (at == episodeRows.lastIndex) return true
                 }

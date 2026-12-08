@@ -3458,16 +3458,6 @@ class PlayerActivity : Screen() {
         }
 
         // Sync & Style tab setup
-        // Playback speed lives here, not on the control bar: the bar keeps only the buttons used while watching.
-        if (isSpeedAvailable(isTrailer = isTrailer, isLive = isLive())) {
-            syncPanel.addView(caps(R.string.player_speed, TEXT_3), wrap().apply { bottomMargin = dp(4) })
-            syncPanel.addView(pillRow(SPEEDS.map { it to speedLabel(it) }, speed) { applySpeed(it) },
-                LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(10) })
-            // Away from 1x a passthrough track is reopened as PCM, which can change how it sounds; say so here.
-            if (passthroughOut || (speed != 1f && selectedTrackPassesAudio()))
-                syncPanel.addView(text(R.string.player_speed_passthrough_note, SMALL, color = TEXT_3),
-                    wrap().apply { bottomMargin = dp(10) })
-        }
         fun timingHeading(delay: Long) = getString(R.string.subtitle_timing_heading, timing(delay))
         val timingHeader = caps(timingHeading(subDelay), TUNGSTEN)
         syncTimingHeader = timingHeader

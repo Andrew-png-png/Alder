@@ -1042,15 +1042,27 @@ class MainActivity : Screen() {
     private fun styleNav() {
         navItems.forEach { (p, item) ->
             val focused = item.isFocused
-            item.background = if (focused) glass(NAV_R, true) else null
-            item.setTextColor(if (p == page || focused) TEXT else TEXT_2)
+            val open = p == page
+            // The open page keeps a filled cream pill; focus on another tab shows the glass pill, so the two never read
+            // the same. Focus on the open tab adds the grow, the same feedback chips use.
+            item.background = when {
+                open -> rounded(TEXT, NAV_R)
+                focused -> glass(NAV_R, true)
+                else -> null
+            }
+            item.setTextColor(when {
+                open -> BASE
+                focused -> TEXT
+                else -> TEXT_2
+            })
             item.text = pageName(p)
-            // The open page's dot hangs under its name; the others keep an empty one, so every name sits on one line.
+            // Empty 4 dp dots keep every name on one line, as the old active dot did.
             item.setCompoundDrawablesRelative(null, null, null, GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(if (p == page) TUNGSTEN else Color.TRANSPARENT)
+                setColor(Color.TRANSPARENT)
                 setBounds(0, 0, dp(4), dp(4))
             })
+            item.grow(focused, CHIP_GROW).start()
         }
         search?.let {
             it.background = if (it.isFocused) glass(NAV_R, true) else null
