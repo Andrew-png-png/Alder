@@ -97,7 +97,6 @@ internal class MediaCardView(
     val fadeIn: Boolean = true,
     val retryOnFailure: Boolean = false,
     val liftShadow: Boolean = true,
-    val named: Boolean = false, // keep the title under the poster once it loads, as Stremio's cards do
 ) : FrameLayout(screen) {
 
     var payload: Any? = null
@@ -165,8 +164,8 @@ internal class MediaCardView(
         clipToOutline = true
 
         face.addView(image, LayoutParams(-1, -1))
-        if ((wide || named) && !live) titleShade.visibility = View.VISIBLE
-        if ((wide || named) && !live) nameView.visibility = View.VISIBLE
+        if (wide && !live) titleShade.visibility = View.VISIBLE
+        if (wide && !live) nameView.visibility = View.VISIBLE
 
         addView(face, LayoutParams(-1, -1))
         if (hasProgress) {
@@ -314,7 +313,7 @@ internal class MediaCardView(
             }
         }) {
             if (live) fitLogo()
-            val showTitle = named || cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
+            val showTitle = cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE

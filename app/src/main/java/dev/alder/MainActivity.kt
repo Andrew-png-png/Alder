@@ -267,8 +267,6 @@ class MainActivity : Screen() {
     private var lastListChip: TextView? = null
     private val navItems = mutableMapOf<Page, TextView>()
     private var page = Page.HOME
-    private val pageFocus = mutableMapOf<Page, String>()
-    private var pageFocusTask: Runnable? = null
     private val Page.isCatalog get() = this == Page.SHOWS || this == Page.MOVIES || type != null
     private val Page.hasGenreShortcuts get() = this == Page.SHOWS || this == Page.MOVIES
     private val Page.polishedRail get() = this == Page.HOME || hasGenreShortcuts
@@ -284,11 +282,6 @@ class MainActivity : Screen() {
     private lateinit var warningHost: FrameLayout
     private var mode = Mode.BROWSE
     private var library: List<JSONObject> = emptyList()
-    // Catalog answers and add-on manifests stay in memory for this activity, so revisiting a tab can rebuild from
-    // local data immediately while the background refresh checks for changes.
-    private val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
-    @Volatile private var cachedAddons: List<Addon>? = null
-    private val pageHeroes = mutableMapOf<Page, Item>()
     private var genre: String? = null
     private var jumpTo: String? = null // a chip's row that wasn't made yet when OK was pressed
     private var listFilter = ListFilter.ALL
@@ -443,7 +436,6 @@ class MainActivity : Screen() {
     private var restoreCatalogFocus: (() -> Unit)? = null
     private var loadMoreSections: (() -> Unit)? = null
     private var touched = false // a key was pressed since the page opened: fresh data then waits for the next visit
-    private var quietPlacement = false // a restore puts the page back without the scrolling: the rows just appear there
     private var cinemaReady = false // the cinema's title has its art and logo (or gave up waiting) and may show
     private var cinemaToken = Any()
     private var beforeCinema: View? = null // where the remote was when the cinema took over
@@ -476,7 +468,7 @@ class MainActivity : Screen() {
             override fun requestChildFocus(child: View, focused: View) {
                 super.requestChildFocus(child, focused)
                 last = focused
-                if (quietPlacement) placeInstant(focused) else snapTo(focused)
+                snapTo(focused)
             }
 
             // Rows snap into place (below) instead of scrolling just far enough, which left them cut off.
@@ -568,7 +560,7 @@ class MainActivity : Screen() {
             addView(loadingView, FrameLayout.LayoutParams(-1, -1))
         }
         setContentView(root)
-        showSplash(root)
+        if (savedInstanceState == null) showSplash(root) // a rebuilt screen is not a cold start: no door animation again
         main.postDelayed({ if (!isFinishing) autoUpdate() }, 1_500)
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
@@ -584,6 +576,7 @@ class MainActivity : Screen() {
             main.removeCallbacks(nextRowCheck); main.postDelayed(nextRowCheck, 300)
         }
         val initialPage = Page.find(intent.getStringExtra("page"))
+            ?: Page.find(lastPage) // this screen was rebuilt while a title was open: it comes back to its tab
             ?: when (Settings.startTab(this)) {
                 "movies" -> if (Settings.tabShown(this, "movies")) Page.MOVIES else Page.HOME
                 "shows" -> if (Settings.tabShown(this, "shows")) Page.SHOWS else Page.HOME
@@ -777,6 +770,10 @@ class MainActivity : Screen() {
 
     private var refreshLibrary: (() -> Unit)? = null // the open page's library rows (Home, Library), asked again
     private var last: View? = null // where the remote last was in the rows
+    private var pageFocusTask: Runnable? = null // the pending "put the page back where it was"
+    private var pageHidden = false // a switching page stays unseen till its remembered card is placed: no jump into view
+    private var waitingForRow = false // Down on the top bar: its own keypress must not cancel the wait for the card
+    private val revealPage = Runnable { revealNow() }
     private var lastRowMove = 0L // when a held Up/Down last stepped a row
 
     override fun onResume() {
@@ -829,6 +826,12 @@ class MainActivity : Screen() {
             }
             touched = true
             dimHome(false)
+            // While a Down waits for its remembered card, any other key gives the wait up rather than hang on it.
+            if (waitingForRow && event.keyCode != KeyEvent.KEYCODE_DPAD_DOWN) {
+                pageFocusTask?.let(main::removeCallbacks)
+                pageFocusTask = null
+                revealNow()
+            }
         }
         val ok = event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER || event.keyCode == KeyEvent.KEYCODE_ENTER
         if (mode == Mode.CINEMA) {
@@ -911,7 +914,18 @@ class MainActivity : Screen() {
         // Down from the top bar goes to the titles, past Resume (one Up from the cards), to where the remote last was.
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN && header.hasFocus()) {
             if (warning()?.requestFocus() == true) return true
-            val to = lastCard() ?: firstRow()?.let { it.cards[it.selected] }
+            val remembered = lastCard()
+            if (remembered != null) { remembered.requestFocus(); return true }
+            val tag = pageFocus[page]
+            if (tag != null && scroller.findViewWithTag<View>(tag)?.isShown != true) {
+                // The rows are still being rebuilt under a tab switch and the remembered card is coming: wait for it.
+                // (Dropping to row 1 here is what lost the place on every quick Down.)
+                waitingForRow = true
+                jump = true
+                restorePageFocus(page, generation, takeFocus = true)
+                return true
+            }
+            val to = firstRow()?.let { it.cards[it.selected] }
             if (to != null) { to.requestFocus(); return true }
         }
         return super.dispatchKeyEvent(event)
@@ -1050,7 +1064,7 @@ class MainActivity : Screen() {
                     // Already previewed by hover: go to the card the page was left on, or wait for it.
                     val remembered = lastCard()
                     if (remembered?.requestFocus() == true) { focusedSomething = true; jump = false }
-                    else { jump = true; restorePageFocus(page, generation, takeFocus = true) }
+                    else { waitingForRow = true; jump = true; restorePageFocus(page, generation, takeFocus = true) }
                 }
             }
         }
@@ -1602,7 +1616,7 @@ class MainActivity : Screen() {
             else meta?.runtime
         val captionText = item.timeLeft
             ?: getString(R.string.player_next_episode).takeIf { item.nextEpisodePending }
-            ?: if (page == Page.HOME) null else listOfNotNull(item.name, detail).joinToString(DOT)
+            ?: listOfNotNull(item.name, detail).joinToString(DOT)
         if (captionText == null) {
             cardCaption.visibility = View.GONE
             placeCaption()
@@ -1680,7 +1694,10 @@ class MainActivity : Screen() {
 
     /**
      * Puts the page back where it was: the remembered card stays in the band, and on a deliberate OK ([takeFocus])
-     * the remote lands on it. A hover switch only places the row, so it never pulls focus into the page.
+     * the remote lands on it. A hover switch only places the row, so it never pulls focus into the page. While the
+     * page is still hidden for this placement the switch is invisible — the new page's first frame is already at
+     * its row, never at the top scrolling down. A card that shows up after the page is visible only updates the
+     * memory, so nothing jumps under the viewer later.
      */
     private fun restorePageFocus(p: Page, gen: Int, takeFocus: Boolean) {
         pageFocusTask?.let(main::removeCallbacks)
@@ -1689,33 +1706,47 @@ class MainActivity : Screen() {
         val task = object : Runnable {
             var tries = 0
             override fun run() {
-                if (gen != generation || touched || isFinishing) {
+                if (gen != generation || isFinishing || (touched && !waitingForRow)) {
                     if (pageFocusTask === this) pageFocusTask = null
                     return
                 }
-                val target = scroller.findViewWithTag<View>(tag)
-                if (target != null && target.isAttachedToWindow) {
+                val target = scroller.findViewWithTag<View>(tag)?.takeIf { it.isAttachedToWindow && it.height > 0 }
+                if (target != null) {
                     last = target
-                    quietPlacement = true
-                    val took = takeFocus && !focusedSomething && target.requestFocus()
-                    quietPlacement = false
-                    if (took) {
-                        focusedSomething = true
-                        jump = false
+                    if (takeFocus || pageHidden) {
+                        placeInstant(target)
+                        // The band moved: show the rows now in it (a far row is kept invisible), so its card can take focus.
+                        updateImages()
+                        if (takeFocus && !focusedSomething && target.requestFocus()) {
+                            focusedSomething = true
+                            jump = false
+                        }
+                        target.post { if (target.isAttachedToWindow) { placeInstant(target); revealNow() } }
                     }
-                    target.post { if (target.isAttachedToWindow) placeInstant(target) } // after this frame's layout
+                    waitingForRow = false
                     pageFocusTask = null
                     return
                 }
-                if (++tries < 24) main.postDelayed(this, 150)
+                if (++tries < RESTORE_GIVE_UP) main.postDelayed(this, RESTORE_TRY_MS)
                 else {
                     pageFocusTask = null
+                    pageFocus.remove(p) // the remembered card is gone (removed title): don't wait for it again
+                    revealNow()
                     if (takeFocus) { jump = false; focusedSomething = true; firstRow()?.focusFirst() }
                 }
             }
         }
         pageFocusTask = task
-        main.postDelayed(task, 100)
+        main.postDelayed(task, 50)
+    }
+
+    /** The page waited for its remembered row long enough: show it where it is. */
+    private fun revealNow() {
+        waitingForRow = false
+        main.removeCallbacks(revealPage)
+        if (!pageHidden) return
+        pageHidden = false
+        scroller.alpha = 1f
     }
 
     /** Opens [p] with saved answers and refreshes them in the background. */
@@ -1734,6 +1765,7 @@ class MainActivity : Screen() {
             genreChips.clear()
         }
         page = p
+        lastPage = p.label
         val grid = p.isGrid
         val gridTop = GRID_TOP + 40
         if (grid) listPosterWidth = libraryPosterWidth()
@@ -1775,7 +1807,12 @@ class MainActivity : Screen() {
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshAddons = null
+        // A page with a remembered card waits for it unseen, bounded: tab switches show the page already at its
+        // row instead of painting the top and scrolling down. A first visit or a fresh install shows at once.
+        main.removeCallbacks(revealPage)
+        pageHidden = pageFocus[p] != null
         restorePageFocus(p, g, takeFocus = jump) // hover only places the row; OK also moves the remote onto it
+        if (pageHidden) main.postDelayed(revealPage, RESTORE_HIDE_MS)
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
@@ -1818,7 +1855,7 @@ class MainActivity : Screen() {
         main.removeCallbacks(advance)
         scroller.visibility = View.VISIBLE
         scroller.translationY = 0f
-        scroller.alpha = 1f
+        scroller.alpha = if (pageHidden) 0f else 1f
         stage.isFocusable = false
         chrome()
         measureFirstRow(g, opened)
@@ -3110,7 +3147,7 @@ class MainActivity : Screen() {
         }
         val view: View = column(Gravity.START, heading, scroller).apply { if (wide) setPadding(0, dp(CARD_H - WIDE_H), 0, 0) }
 
-        private val spot: String? = if (grid) null else "${page.label}|$title"
+        private val spot: String? = if (grid) null else "${profile.id}|${page.label}|$title"
 
         init {
             items.forEachIndexed { i, item -> rail.appendCard(makeCard(item, i)) }
@@ -3136,7 +3173,6 @@ class MainActivity : Screen() {
             live = item.live,
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
-            named = !item.live && page == Page.HOME,
         ).apply {
             dim(true, animate = false)
             payload = item
@@ -3534,6 +3570,9 @@ class MainActivity : Screen() {
         const val NAV_GAP = 4 // dp between them
         const val WARM_AFTER = 3000L // ms after launch before other pages' posters are fetched ahead
         const val SWITCH_WAIT = 300L // ms the remote rests on a page's name before it opens: passing over names opens nothing
+        const val RESTORE_TRY_MS = 100L // a rebuilt page looks this often for its remembered card
+        const val RESTORE_GIVE_UP = 12 // tries before the page shows anyway (about a second)
+        const val RESTORE_HIDE_MS = 700L // the longest a switch stays unseen while it finds its row
         const val LOGO_W = 360 // the cinema's title logo
         const val LOGO_H = 100
         const val ROW_TOP_ROOM = HEADING_GAP + 8 // dp between the row title and its cards, plus the focused card's growth
@@ -3565,9 +3604,18 @@ class MainActivity : Screen() {
         const val ADVANCE = 20_000L // ms each cinema title shows
         const val REVEAL_WAIT = 1200L // ms the cinema waits for a title's art and logo before showing its words anyway
         // Kept across a system rebuild of the screen: the page paints its library rows at once, before the disk
-        // read answers, and each row returns to the card the remote last had in it.
+        // read answers, and each row returns to the card the remote last had in it. pageFocus/pageHeroes are the
+        // per-tab memory — a rebuilt screen (the TV can do that while a title is open) comes back to its tab, its
+        // row, its card and its hero, instead of the top of Home.
         val lastHome = HashMap<String, HomeLibrary>()
-        val rowPositions = HashMap<String, Int>() // "page|row title" -> the card the remote last had there
+        val rowPositions = HashMap<String, Int>() // "profile|page|row title" -> the card the remote last had there
+        val pageFocus = HashMap<Page, String>()
+        val pageHeroes = HashMap<Page, Item>()
+        var lastPage: String? = null // the tab this screen was showing
+        // Catalog answers and add-on manifests, kept for the app's lifetime: a rebuilt screen repaints its tab from
+        // them at once, and revisiting a tab rebuilds from local data while the background refresh checks for changes.
+        val answers = java.util.concurrent.ConcurrentHashMap<String, List<Pair<List<Meta>, Boolean>>>()
+        @Volatile var cachedAddons: List<Addon>? = null
     }
 }
 
