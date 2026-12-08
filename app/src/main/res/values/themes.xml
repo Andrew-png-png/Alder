@@ -22,7 +22,9 @@
          Window animations follow Android's transition scale, so Remove animations turns them off. -->
     <style name="Alder.Screens" parent="@android:style/Animation.Activity">
         <item name="android:activityOpenEnterAnimation">@anim/screen_open_enter</item>
-        <item name="android:activityOpenExitAnimation">@anim/screen_open_exit</item>
+        <!-- The screen behind holds (the incoming one is opaque over it): fading it to alpha 0 left the window to be
+             brought back from nothing on the way back, which flashed black before the rows were drawn again. -->
+        <item name="android:activityOpenExitAnimation">@anim/screen_hold</item>
         <item name="android:activityCloseEnterAnimation">@anim/screen_close_enter</item>
         <item name="android:activityCloseExitAnimation">@anim/screen_close_exit</item>
     </style>

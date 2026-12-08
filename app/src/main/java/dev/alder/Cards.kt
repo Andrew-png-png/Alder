@@ -474,6 +474,29 @@ internal class HorizontalCardRail(
         return targetScroll
     }
 
+    /** The same cards in a new order (Continue Watching after a film): move the views, never reload their art. */
+    fun reorder(order: List<MediaCardView>) {
+        if (order.size != cards.size || order.isEmpty()) return
+        if (order.size == cards.size && order.indices.all { order[it] === cards[it] }) return
+        val keepFocus = cards.firstOrNull { it.isFocused }
+        anim?.cancel()
+        anim = null
+        strip.removeAllViews()
+        cards.clear()
+        order.forEachIndexed { i, card ->
+            cards += card
+            strip.addView(card, LinearLayout.LayoutParams(card.widthPx, card.heightPx).apply {
+                if (i > 0) marginStart = cardGapPx
+            })
+        }
+        selected = keepFocus?.let { cards.indexOf(it) }?.takeIf { it >= 0 }
+            ?: selected.coerceIn(cards.indices)
+        if (scroller.width > 0 && strip.width > 0) {
+            scroller.scrollTo(railTargetScroll(selected, stepPx, strip.width, scroller.width), 0)
+        }
+        if (cullLeft) showVisibleCards()
+    }
+
     /** The row appears already slid to [index]: a rebuilt page must not show its way back. */
     fun resetScrollTo(index: Int) {
         if (index !in cards.indices) return

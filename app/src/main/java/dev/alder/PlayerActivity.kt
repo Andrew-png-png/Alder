@@ -1960,8 +1960,10 @@ class PlayerActivity : Screen() {
         }
         val down = event.action == KeyEvent.ACTION_DOWN
         if (!started) {
+            // Finish on the release, not the press: the release left without its press still reaches the rows
+            // behind, and acting on it there moved the remote to the tab bar after every cancelled stream.
             if (event.keyCode == KeyEvent.KEYCODE_BACK) {
-                if (down) {
+                if (!down) {
                     resolvingStreams?.cancel()
                     resolvingStreams = null
                     finish()

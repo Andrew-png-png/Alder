@@ -210,6 +210,15 @@ class DetailsActivity : Screen() {
     private var infoOpen = false
     private var heroNeedsRefresh = false
     private var heroShownKey: String? = null // what the hero is showing now: an identical late answer must not rebuild it
+    private var heroMetaId: String? = null // the title the hero was built for: a later answer updates its slots, it never rebuilds them
+    private var heroNameShown: String? = null
+    private var heroStack: LinearLayout? = null
+    private var heroTitleText: TextView? = null
+    private var heroTitleLogo: ImageView? = null
+    private var heroLogoUrl: String? = null
+    private var heroFactsRow: LinearLayout? = null
+    private var heroWatchBox: LinearLayout? = null
+    private var heroBelowShown = false
     private var pendingPlayAt = 0L // OK pressed before the title was ready: the click still counts when it is
 
     private fun overlays() = DetailsOverlayState(guideOpen, infoOpen, similarOpen, filmographyOpen)
@@ -435,11 +444,27 @@ class DetailsActivity : Screen() {
             // A late answer (cast, trailer, rating, the library row) that leaves everything the hero shows the same:
             // keep it in place. Rebuilding here flashed the logo and made the title and description jump on entry.
             // A translated description that lands later only swaps the text: rebuilding it looked like a flicker.
-            heroDescription?.let { it.text = m?.description.orEmpty() }
+            heroDescription?.let {
+                it.text = m?.description.orEmpty()
+                it.visibility = if (it.text.isBlank()) View.GONE else View.VISIBLE
+            }
             preferredFocus?.let { restoreHeroFocus(heroFocusView(it)) }
             return
         }
+        // The same title, a later answer (fresh details, the library row, a certificate, a trailer, a score): change
+        // what changed in place. A full rebuild reloaded the logo into a new view, swapped it with the name, and
+        // re-made the facts, the description and the buttons — the flicker that made the page look broken while it
+        // settled over its first seconds.
+        if (m != null && m.id == heroMetaId && m.name == heroNameShown && heroStack != null &&
+            wantsBelow(m) == heroBelowShown) {
+            heroShownKey = key
+            updateHero(m, preferredFocus)
+            return
+        }
         heroShownKey = key
+        heroMetaId = m?.id
+        heroNameShown = m?.name
+        heroBelowShown = m != null && wantsBelow(m)
         val savedFocus = preferredFocus ?: captureHeroFocus() ?: HeroFocusState(HeroControlFocus.PLAY)
         castChips.clear()
         castStripSlot = null
@@ -469,28 +494,35 @@ class DetailsActivity : Screen() {
                     visibility = View.GONE
                 }
                 addView(logo, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START))
-                Images.load(m.logo ?: Images.logoFor(m.id), logo, dp(520), urgent = true, failed = {
+                heroTitleLogo = logo
+                heroLogoUrl = m.logo ?: Images.logoFor(m.id)
+                Images.load(heroLogoUrl, logo, dp(520), urgent = true, failed = {
                     title.visibility = View.VISIBLE; logo.visibility = View.GONE
                 }) {
                     title.visibility = View.GONE; logo.visibility = View.VISIBLE
                 }
             }
         }
+        heroTitleText = title
         val stack = column(Gravity.START).apply { addView(titleArea, LinearLayout.LayoutParams(-1, -2)) }
+        heroStack = stack
         if (m == null) {
             val error = failed(failure?.let { failureMessage(R.string.details_load_failed, it) }
                 ?: getString(R.string.details_load_failed)) { recreate() }
             stack.addView(error.marginTop(16))
             error.post { if (!anyOverlayOpen() && error.isAttachedToWindow) error.getChildAt(1).requestFocus() }
         } else {
-            stack.addView(buildMetadataRow(m, detailed = false), wrap().apply { topMargin = dp(12) })
-            m.description?.takeIf { it.isNotBlank() }?.let {
-                val about = text(it, BODY, color = TEXT).onArt().apply {
-                    maxLines = 3; ellipsize = TextUtils.TruncateAt.END
-                }
-                heroDescription = about
-                stack.addView(about, LinearLayout.LayoutParams(dp(470), -2).apply { topMargin = dp(8) })
+            val factsRow = buildMetadataRow(m, detailed = false)
+            heroFactsRow = factsRow
+            stack.addView(factsRow, wrap().apply { topMargin = dp(12) })
+            // Made even when blank: a description that lands with the fresh details then only fills this view in,
+            // instead of the whole hero being rebuilt to make room for it.
+            val about = text(m.description.orEmpty(), BODY, color = TEXT).onArt().apply {
+                maxLines = 3; ellipsize = TextUtils.TruncateAt.END
+                visibility = if (m.description.isNullOrBlank()) View.GONE else View.VISIBLE
             }
+            heroDescription = about
+            stack.addView(about, LinearLayout.LayoutParams(dp(470), -2).apply { topMargin = dp(8) })
             val initialCast = richCast.ifEmpty {
                 val dirMembers = m.directors.map { CastMember(it, character = getString(R.string.cast_director), role = "director") }
                 dirMembers + m.castMembers
@@ -504,7 +536,12 @@ class DetailsActivity : Screen() {
                 castStripSlot = slot
                 stack.addView(slot, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
             }
-            addWatch(m, stack)
+            // The watch row lives in its own box so a later answer (the library item, a trailer) can re-make just
+            // that row inside the stack.
+            val watchBox = column(Gravity.START)
+            addWatch(m, watchBox)
+            heroWatchBox = watchBox
+            stack.addView(watchBox)
         }
         hero.addView(stack, FrameLayout.LayoutParams(dp(HERO_W), -2, Gravity.BOTTOM or Gravity.START).apply {
             leftMargin = dp(PAD); bottomMargin = dp(92)
@@ -528,12 +565,79 @@ class DetailsActivity : Screen() {
             )
             restoreHeroFocus(heroFocusView(resolved))
         }
-        if (m != null && pendingPlayAt > 0) {
-            // OK pressed while the page was still loading: a quick tap on a Continue Watching show must not be lost.
-            val fresh = System.currentTimeMillis() - pendingPlayAt < 1_500
-            pendingPlayAt = 0
-            if (fresh && ::playButton.isInitialized && !anyOverlayOpen()) playButton.performClick()
+        playIfPending()
+    }
+
+    /** OK pressed while the page was still loading: a quick tap on a Continue Watching show must not be lost. */
+    private fun playIfPending() {
+        if (pendingPlayAt <= 0) return
+        val fresh = System.currentTimeMillis() - pendingPlayAt < 1_500
+        pendingPlayAt = 0
+        if (fresh && ::playButton.isInitialized && !anyOverlayOpen()) playButton.performClick()
+    }
+
+    private fun wantsBelow(m: Meta) =
+        ::similarOverlay.isInitialized || (hasEpisodes(type, m.videos) && m.videos.isNotEmpty())
+
+    /** The same title, a later answer: change only the slots whose content moved, so nothing else jumps. */
+    private fun updateHero(m: Meta, preferredFocus: HeroFocusState?) {
+        val savedFocus = preferredFocus ?: captureHeroFocus()
+        // Facts and the certificate chip: plain text, cheap to re-make, no art of their own.
+        heroFactsRow?.let { row ->
+            val fresh = buildMetadataRow(m, detailed = false)
+            row.removeAllViews()
+            while (fresh.childCount > 0) {
+                val child = fresh.getChildAt(0)
+                fresh.removeViewAt(0)
+                row.addView(child)
+            }
         }
+        val description = m.description.orEmpty()
+        heroDescription?.let {
+            it.text = description
+            it.visibility = if (description.isBlank()) View.GONE else View.VISIBLE
+        }
+        val logoUrl = m.logo ?: Images.logoFor(m.id)
+        if (logoUrl != heroLogoUrl) {
+            heroLogoUrl = logoUrl
+            val logo = heroTitleLogo
+            val title = heroTitleText
+            if (logo != null && title != null) {
+                if (logoUrl == null) {
+                    logo.visibility = View.GONE
+                    title.visibility = View.VISIBLE
+                } else {
+                    Images.load(logoUrl, logo, dp(520), urgent = true, failed = {
+                        title.visibility = View.VISIBLE; logo.visibility = View.GONE
+                    }) {
+                        title.visibility = View.GONE; logo.visibility = View.VISIBLE
+                    }
+                }
+            }
+        }
+        // The library row and a late trailer change what the buttons say (Play/Resume, a trailer beside them):
+        // that row alone is re-made, in its own box, not the whole hero.
+        val stack = heroStack
+        val old = heroWatchBox
+        if (stack != null && old != null) {
+            val at = stack.indexOfChild(old)
+            if (at >= 0) {
+                val box = column(Gravity.START)
+                addWatch(m, box)
+                stack.removeViewAt(at)
+                stack.addView(box, at)
+                heroWatchBox = box
+            }
+        }
+        savedFocus?.let {
+            restoreHeroFocus(heroFocusView(resolveHeroFocusTarget(
+                saved = it,
+                hasTrailer = trailerButton != null,
+                hasStartOver = startOverButton != null,
+                castCount = castChips.size,
+            )))
+        }
+        playIfPending()
     }
 
     /** Everything showHero paints, apart from focus: art, name, facts, description, cast, trailers and the watch row. */

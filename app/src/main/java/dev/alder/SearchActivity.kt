@@ -87,7 +87,6 @@ class SearchActivity : Screen() {
     private val searchTasks = mutableListOf<Future<*>>()
     private val suggestTyped = Runnable { fetchSuggestions() }
     private var suggestRequest = 0
-    private var searchStartedAt = 0L
     private var firstRecent: View? = null
     override val backdrop get() = art
 
@@ -225,15 +224,13 @@ class SearchActivity : Screen() {
                 else search(false)
             }
         })
-        input.setOnEditorActionListener { _, actionId, _ ->
-            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE || actionId == EditorInfo.IME_ACTION_GO) {
-                main.removeCallbacks(suggestTyped)
-                clearCompletions() // the keyboard's completions go with the keyboard; the results take over
-                hideKeyboard()
-                // Submitted searches go into the history, not only ones a title was opened from: the recent list
-                // is for coming back to a search that found nothing, too.
-                input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(::remember)
-                search(true)
+        input.setOnEditorActionListener { _, actionId, event ->
+            // The TV keyboards send either an IME action or a bare Enter (IME_NULL with a key event). Both must
+            // run the search: the Enter path used to be swallowed here and the field just closed.
+            val enter = event?.let { it.keyCode == KeyEvent.KEYCODE_ENTER && it.action == KeyEvent.ACTION_DOWN } == true
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE ||
+                actionId == EditorInfo.IME_ACTION_GO || actionId == EditorInfo.IME_NULL || enter) {
+                submitSearch()
             }
             true
         }
@@ -549,10 +546,21 @@ class SearchActivity : Screen() {
             .putExtra("poster", meta.poster).putExtra("background", meta.background))
     }
 
+    /** One search, however it was sent: the keyboard's Search key or a bare Enter. */
+    private fun submitSearch() {
+        main.removeCallbacks(suggestTyped)
+        clearCompletions() // the keyboard's completions go with the keyboard; the results take over
+        hideKeyboard()
+        // Submitted searches go into the history, not only ones a title was opened from: the recent list
+        // is for coming back to a search that found nothing, too.
+        input.text.toString().trim().takeIf { it.isNotEmpty() }?.let(::remember)
+        search(true)
+    }
+
     private fun search(moveFocus: Boolean, previous: Failure? = null) {
         val query = input.text.toString().trim()
         val token = ++request
-        searchStartedAt = System.currentTimeMillis()
+        main.removeCallbacks(suggestTyped)
         userMovedFocus = false
         searchTasks.forEach { it.cancel(true) }
         searchTasks.clear()
@@ -626,11 +634,12 @@ class SearchActivity : Screen() {
                     getString(R.string.tab_anime) to ranked.filter { it.type == "anime" }.take(PER_TYPE))
                     .filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
-                // A share add-on answers in milliseconds; the metadata one takes a round trip. Hold the files until a
-                // real title is in, or a short grace has passed, so the film never appears under its own share files.
+                // A share add-on answers in seconds with its files; the metadata one takes a round trip with the
+                // film. Hold the files until a real title is in, or every add-on has answered (SEARCH_WAIT settles
+                // the page at the latest): the film never appears under its own share files, and the list never
+                // redraws — moving the remote — under someone already reading it.
                 val titlesIn = ranked.any { it.id.startsWith("tt") }
-                val graceOver = System.currentTimeMillis() - searchStartedAt >= FILE_GRACE
-                if (sections.isNotEmpty() && (titlesIn || settled || graceOver)) {
+                if (sections.isNotEmpty() && (titlesIn || settled)) {
                     // As Stremio does: the remote lands on the results as soon as the first answer draws, not when the last add-on settles.
                     render(sections, query, moveFocus && !userMovedFocus)
                 }
@@ -658,7 +667,6 @@ class SearchActivity : Screen() {
             // Settle the page after the slowest addon's own bound; a later answer still draws (update runs again),
             // so a slow metadata addon's films appear under the share files instead of being dropped for good.
             main.postDelayed({ if (!isDestroyed && token == request) update(true) }, SEARCH_WAIT)
-            main.postDelayed({ if (!isDestroyed && token == request) update() }, FILE_GRACE)
             addons.forEachIndexed { index, addon ->
                 searchTasks += searchPool.submit {
                     val answer = runCatching { addon.searchCatalogs(query, translate = false) }
@@ -845,7 +853,6 @@ class SearchActivity : Screen() {
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L
         const val SEARCH_WAIT = 8500L // the page settles after the slowest addon bound; late answers still draw
-        const val FILE_GRACE = 500L
         val searchPool = Images.newestFirst(8)
     }
 }
