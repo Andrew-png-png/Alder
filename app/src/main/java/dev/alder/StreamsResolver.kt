@@ -25,10 +25,11 @@ object StreamsResolver {
         maxHeight: Int = 0
     ): List<Stream> {
         val prefs = context.getSharedPreferences("sources", Context.MODE_PRIVATE)
+        val link = prefs.getString("link:$videoId", null) // the exact source played last time
         val file = prefs.getString("file:$videoId", null)
         val binge = metaId?.let { prefs.getString("binge:$it", null) }
         val tv = Device.of(context)
-        return rank(streams, tv, Settings.displayHeight(context), file, binge, maxHeight > 0, preference(context))
+        return rank(streams, tv, Settings.displayHeight(context), file, binge, maxHeight > 0, preference(context), link)
     }
 
     internal fun rank(
@@ -38,11 +39,13 @@ object StreamsResolver {
         file: String?,
         binge: String?,
         lower: Boolean,
-        prefer: (Stream) -> Int
+        prefer: (Stream) -> Int,
+        link: String? = null
     ): List<Stream> {
         val displayHeight = if (displayOverride > 0) displayOverride else tv.height
         return streams.sortedWith(compareBy<Stream> { 0 }
             .thenByDescending { if (lower) it.height else 0 }
+            .thenByDescending { link != null && it.url == link } // last time's exact source, whichever add-on offers it
             .thenByDescending { file != null && it.filename == file }
             .thenByDescending { binge != null && it.bingeGroup == binge }
             .thenBy { it.awkward }

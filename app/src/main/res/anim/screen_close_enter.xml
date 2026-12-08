@@ -1,7 +1,5 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Back: the screen underneath comes forward from 103% (PAGE_MS, easing out), opaque from the first frame. -->
-<set xmlns:android="http://schemas.android.com/apk/res/android"
-    android:duration="300" android:interpolator="@android:interpolator/decelerate_cubic">
-    <scale android:fromXScale="1.03" android:toXScale="1" android:fromYScale="1.03" android:toYScale="1"
-        android:pivotX="50%" android:pivotY="50%" />
-</set>
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!-- Back: the screen underneath stays put, opaque from the first frame; the closing screen's fade is the transition. -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="180" android:interpolator="@android:interpolator/linear"
+    android:fromAlpha="1" android:toAlpha="1" />

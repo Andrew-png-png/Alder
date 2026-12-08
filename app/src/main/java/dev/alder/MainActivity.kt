@@ -1035,7 +1035,12 @@ class MainActivity : Screen() {
                 p != page -> { jump = true; showPage(p) }
                 p.isCatalog -> (genreChips[genre] ?: warning() ?: firstRow()?.cards?.firstOrNull())?.requestFocus()
                 p.isGrid -> pageChip()?.requestFocus()
-                else -> firstRow()?.focusFirst()
+                else -> {
+                    // Already previewed by hover: go to the card the page was left on, or wait for it.
+                    val remembered = last?.takeIf { it.isAttachedToWindow }
+                    if (remembered?.requestFocus() == true) { focusedSomething = true; jump = false }
+                    else { jump = true; restorePageFocus(page, generation, takeFocus = true) }
+                }
             }
         }
     }
@@ -1615,9 +1620,22 @@ class MainActivity : Screen() {
         clearHint()
     }
 
-    /** The next row's name and the caption share one line: while a caption shows, the hint stays away. */
+    /**
+     * The next row's name and the caption share one line. The hint gives way only when the caption, where it sits now,
+     * really covers it: hiding on the caption's presence alone took the hint off every title that had one.
+     */
     private fun clearHint() {
-        nextRowHint.visibility = if (nextRowHint.text.isEmpty() || cardCaption.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        if (nextRowHint.text.isEmpty()) { nextRowHint.visibility = View.GONE; return }
+        val caption = cardCaption
+        val covered = caption.visibility == View.VISIBLE && caption.width > 0 && overlaps(caption, nextRowHint)
+        nextRowHint.visibility = if (covered) View.GONE else View.VISIBLE
+    }
+
+    /** Whether two views share space, using where they are drawn (translation included), not their layout slots. */
+    private fun overlaps(a: View, b: View): Boolean {
+        val ax = a.left + a.translationX; val ay = a.top + a.translationY
+        val bx = b.left + b.translationX; val by = b.top + b.translationY
+        return ax < bx + b.width && bx < ax + a.width && ay < by + b.height && by < ay + a.height
     }
 
     /** One quiet line for a title in progress: the episode and its name (or, for a film, its facts), then the time left. */
@@ -1646,25 +1664,41 @@ class MainActivity : Screen() {
 
     // ---------- pages ----------
 
-    /** Puts the remote back on the card the user left this tab on, snapping its row into view. */
-    private fun restorePageFocus(p: Page, gen: Int) {
-        val tag = pageFocus[p] ?: return
+    /**
+     * Puts the page back where it was: the remembered card stays in the band, and on a deliberate OK ([takeFocus])
+     * the remote lands on it. A hover switch only places the row, so it never pulls focus into the page.
+     */
+    private fun restorePageFocus(p: Page, gen: Int, takeFocus: Boolean) {
         pageFocusTask?.let(main::removeCallbacks)
+        pageFocusTask = null
+        val tag = pageFocus[p] ?: return
         val task = object : Runnable {
             var tries = 0
             override fun run() {
-                if (gen != generation || touched || isFinishing) return
-                val target = scroller.findViewWithTag<View>(tag)
-                if (target != null && target.isAttachedToWindow && target.requestFocus()) {
-                    focusedSomething = true // the fallback focus at 400 ms must leave this card alone
-                    jump = false
+                if (gen != generation || touched || isFinishing) {
+                    if (pageFocusTask === this) pageFocusTask = null
                     return
                 }
-                if (++tries < 20) main.postDelayed(this, 150)
+                val target = scroller.findViewWithTag<View>(tag)
+                if (target != null && target.isAttachedToWindow) {
+                    last = target
+                    target.post { if (target.isAttachedToWindow) snapTo(target) } // after this frame's layout
+                    if (takeFocus && !focusedSomething && target.requestFocus()) {
+                        focusedSomething = true
+                        jump = false
+                    }
+                    pageFocusTask = null
+                    return
+                }
+                if (++tries < 24) main.postDelayed(this, 150)
+                else {
+                    pageFocusTask = null
+                    if (takeFocus) { jump = false; focusedSomething = true; firstRow()?.focusFirst() }
+                }
             }
         }
         pageFocusTask = task
-        main.postDelayed(task, 120)
+        main.postDelayed(task, 100)
     }
 
     /** Opens [p] with saved answers and refreshes them in the background. */
@@ -1676,6 +1710,7 @@ class MainActivity : Screen() {
         if (page.isGrid || p.isGrid) resetArt()
         dimHome(false)
         if (p != page) {
+            last = null // the old page's card must not answer Down on the new one
             genre = null // a genre belongs to the page it was picked on
             jumpTo = null
             genreStrip.removeAllViews()
@@ -1723,7 +1758,7 @@ class MainActivity : Screen() {
         loadMoreSections = null
         restoreCatalogFocus = null
         refreshAddons = null
-        if (jump) restorePageFocus(p, g) // a deliberate switch; hovering a tab only previews it
+        restorePageFocus(p, g, takeFocus = jump) // hover only places the row; OK also moves the remote onto it
         main.removeCallbacks(focusTop)
         main.removeCallbacks(heroTop)
         refreshLibrary = null
@@ -2887,12 +2922,19 @@ class MainActivity : Screen() {
         clearHint()
     }
 
-    private val focusTop = Runnable {
-        if (focusedSomething || mode != Mode.BROWSE) return@Runnable
-        focusedSomething = true
-        if (header.hasFocus() && !jump) return@Runnable
-        jump = false
-        firstRow()?.focusFirst()
+    private val focusTop = object : Runnable {
+        override fun run() {
+            if (focusedSomething || mode != Mode.BROWSE) return
+            // A deliberate tab switch waits for its remembered card; losing the race here put the remote on row 1.
+            if (jump && pageFocus[page] != null && pageFocusTask != null) {
+                main.postDelayed(this, 200)
+                return
+            }
+            if (header.hasFocus() && !jump) return
+            focusedSomething = true
+            jump = false
+            firstRow()?.focusFirst()
+        }
     }
 
     private val heroTop = Runnable {

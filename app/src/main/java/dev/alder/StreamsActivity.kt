@@ -210,6 +210,10 @@ class StreamsActivity : Screen() {
             /** The list in the chosen audio language; Best match is the first within Settings' limits that's in it. */
             fun drawRows(focusList: Boolean) {
                 val shown = audio?.let { lang -> ordered.filter { speaks(it, lang) } } ?: ordered
+                // An answer arriving redraws under the remote: remember what it was on before the rows go.
+                val held = rows.findFocus() as? View
+                val heldStream = held?.tag as? Stream
+                val heldIndex = if (held != null) rows.indexOfChild(held) else -1
                 count.text = plural(R.plurals.streams_count, shown.size)
                 rows.removeAllViews()
                 val message = playbackMessage ?: getString(R.string.streams_no_preferred_audio).takeIf {
@@ -249,17 +253,28 @@ class StreamsActivity : Screen() {
                 }?.let { i -> setupCode(addons[i], torrentsOnly = failures[i] == null)?.let { rows.addView(it, LinearLayout.LayoutParams(-1, -2)) } }
                 if (shown.isEmpty()) tryAgain(focusList)
                 else if (focusList) rows.getChildAt(if (message == null) 0 else 1).requestFocus()
+                else if (heldStream != null) {
+                    // The same source if it's still listed, else the same place in the list.
+                    val same = (0 until rows.childCount).map { rows.getChildAt(it) }.firstOrNull { it.tag == heldStream }
+                    val at = (if (message == null) 0 else 1) + (heldIndex - (if (message == null) 0 else 1)).coerceAtLeast(0)
+                    (same ?: rows.getChildAt(at.coerceAtMost(rows.childCount - 1)))?.requestFocus()
+                } else if (held != null) rows.getChildAt(if (message == null) 0 else 1)?.requestFocus()
             }
-            fun showList() {
-                listed = true
+            /** Recomputes the rows from the answers so far, keeping the language chips as they are. */
+            fun rebuild() {
                 val available = addons.flatMapIndexed { i, addon -> answers[i].orEmpty()
                     .filter { it.isVideo && it.playableOn(tv) }.map { it to addon.name } }
                 providers = available.toMap()
                 val ranked = rank(available.map { it.first }, videoId)
                 eligible = ranked.filter(::wanted)
                 ordered = eligible + ranked.filterNot(::wanted)
+            }
+            fun refreshRows() { rebuild(); drawRows(focusList = false) }
+            fun showList(focus: Boolean = true) {
+                listed = true
+                rebuild()
                 showLanguages(ordered) { drawRows(focusList = false) }
-                drawRows(focusList = true)
+                drawRows(focusList = focus)
             }
 
             // Keep add-on order when earlier ones answer promptly; after 800 ms, a playable later answer can start.
@@ -284,13 +299,20 @@ class StreamsActivity : Screen() {
                     links[i] = streams.getOrNull()?.links ?: 0
                     answers[i] = streams.getOrNull()?.playable.orEmpty()
                     if (answers.all { it != null }) {
-                        if (pick || listed) showList() else tryStart()
+                        if (pick || listed) showList(focus = !listed) else tryStart()
                     } else if (!pick) {
-                        tryStart()
-                        if (!started && !waitingForEarlier && readyStreams(answers, true).any { it.isVideo && it.playableOn(tv) && wanted(it) }) {
-                            waitingForEarlier = true
-                            main.postDelayed({ tryStart(allowGaps = true) }, 800)
+                        if (listed) refreshRows() else {
+                            tryStart()
+                            if (!started && !waitingForEarlier && readyStreams(answers, true).any { it.isVideo && it.playableOn(tv) && wanted(it) }) {
+                                waitingForEarlier = true
+                                main.postDelayed({ tryStart(allowGaps = true) }, 800)
+                            }
                         }
+                    } else if (!listed) {
+                        // Picking a source: show what has arrived instead of a spinner until the last add-on.
+                        showList(focus = true)
+                    } else {
+                        refreshRows()
                     }
                 }
             }
@@ -391,6 +413,7 @@ class StreamsActivity : Screen() {
         val detail = if (asAddonWrites) addonRowText(s, best) else LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         if (!asAddonWrites) sourceFacts(detail, s, addon, best)
         return LinearLayout(this).apply {
+            tag = s // an answer arriving mid-list finds the row the remote is on
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), if (asAddonWrites) dp(7) else 0, dp(12), if (asAddonWrites) dp(7) else 0)
             if (asAddonWrites) minimumHeight = dp(ROW_H)

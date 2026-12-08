@@ -653,7 +653,8 @@ class PlayerActivity : Screen() {
                 if (!isTrailer && sources.isNotEmpty()) {
                     val s = sources[at].stream
                     getSharedPreferences("sources", MODE_PRIVATE).edit()
-                        .putString("file:$videoId", s.filename).putString("binge:$metaId", s.bingeGroup).apply()
+                        .putString("link:$videoId", s.url).putString("file:$videoId", s.filename)
+                        .putString("binge:$metaId", s.bingeGroup).apply()
                 }
                 main.postDelayed({ if (player.playWhenReady) hideControls() }, 2000)
             }
