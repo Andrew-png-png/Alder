@@ -18,6 +18,23 @@ internal object Updates {
 
     fun mine(c: Context): String = c.packageManager.getPackageInfo(c.packageName, 0).versionName.orEmpty()
 
+    private const val AUTO_EVERY_MS = 60 * 60 * 1000L
+
+    /**
+     * A cold start checks at most once an hour and hands a newer signed release to [onFound] on the main thread. The
+     * caller decides how to install it; Settings › About still checks on demand.
+     */
+    fun auto(c: Context, onFound: (Release) -> Unit) {
+        val prefs = c.getSharedPreferences("updates", Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        if (now - prefs.getLong("checked", 0L) < AUTO_EVERY_MS) return
+        prefs.edit().putLong("checked", now).apply()
+        Thread {
+            val release = latest(c)?.takeIf { it.buildCode > installedCode(c) } ?: return@Thread
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onFound(release) }
+        }.apply { isDaemon = true; name = "update-check" }.start()
+    }
+
     fun installedCode(c: Context): Long {
         val info = c.packageManager.getPackageInfo(c.packageName, 0)
         if (Build.VERSION.SDK_INT >= 28) return info.longVersionCode

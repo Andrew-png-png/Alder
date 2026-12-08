@@ -505,7 +505,7 @@ class MainActivity : Screen() {
 
         // Black from the window alone: a black layout too would be one more full screen painted under the art.
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(BASE))
-        setContentView(FrameLayout(this).apply {
+        val root = FrameLayout(this).apply {
             addView(artBack, FrameLayout.LayoutParams(-1, -1))
             addView(art, FrameLayout.LayoutParams(-1, -1))
             addView(topShade, FrameLayout.LayoutParams(-1, dp(HEADER_H + 180)))
@@ -562,7 +562,10 @@ class MainActivity : Screen() {
             loadingView = loading
             loadingStatus = loadingText
             addView(loadingView, FrameLayout.LayoutParams(-1, -1))
-        })
+        }
+        setContentView(root)
+        showSplash(root)
+        main.postDelayed({ if (!isFinishing) autoUpdate() }, 1_500)
 
         window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener { _, now ->
             rows.filter { it.active && (now == null || !isInside(now, it.view)) }.forEach { it.light(false) }
@@ -585,6 +588,54 @@ class MainActivity : Screen() {
             }
         showPage(initialPage)
         main.postDelayed(::warmPages, WARM_AFTER)
+    }
+
+    /**
+     * A cold start opens the door: the mark and the wordmark on the window's own black, gone in about two thirds of a
+     * second. The page behind loads meanwhile; with animations turned off it is skipped entirely.
+     */
+    private fun showSplash(root: FrameLayout) {
+        val scale = android.provider.Settings.Global.getFloat(contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        if (scale == 0f) return
+        val mark = brand(46f).apply { alpha = 0f; scaleX = 0.94f; scaleY = 0.94f }
+        val splash = FrameLayout(this).apply {
+            background = android.graphics.drawable.ColorDrawable(BASE)
+            isClickable = true // swallows a stray touch; focus stays on the page behind, so the remote is never trapped
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            addView(mark, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        }
+        root.addView(splash, FrameLayout.LayoutParams(-1, -1))
+        mark.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(ENTER_MS).setInterpolator(EASE_OUT).start()
+        splash.postDelayed({
+            splash.animate().alpha(0f).setDuration(QUICK_MS).setInterpolator(EASE_IN)
+                .withEndAction { (splash.parent as? android.view.ViewGroup)?.removeView(splash) }.start()
+        }, 480)
+    }
+
+    /**
+     * Once an hour from a cold start, a newer signed release is downloaded and handed to Android's installer without a
+     * trip to Settings. If the TV has not allowed installs yet, the steps are shown once per release.
+     */
+    private fun autoUpdate() {
+        Updates.auto(this) { release ->
+            if (isFinishing || isDestroyed) return@auto
+            if (Updates.canInstall(this)) {
+                android.widget.Toast.makeText(this, getString(R.string.updates_downloading, release.version),
+                    android.widget.Toast.LENGTH_LONG).show()
+                background({ Updates.install(applicationContext, release) }) { result ->
+                    if (result.isFailure) android.widget.Toast.makeText(this,
+                        getString(R.string.updates_download_failed), android.widget.Toast.LENGTH_LONG).show()
+                }
+            } else {
+                val prefs = getSharedPreferences("updates", MODE_PRIVATE)
+                if (prefs.getString("asked", null) != release.version) {
+                    prefs.edit().putString("asked", release.version).apply()
+                    choose(getString(R.string.updates_allow_title), listOf(getString(R.string.action_ok)),
+                        getString(R.string.updates_allow_steps)) { Updates.askToInstall(this) }
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
