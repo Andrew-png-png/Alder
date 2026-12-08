@@ -405,6 +405,7 @@ class PlayerActivity : Screen() {
     private var addonSubs: List<Subtitle> = emptyList()
     private var refreshOptionsSubtitles: (() -> Unit)? = null
     private var optionsOpener: View? = null // the bar control that opened the sheet; Back returns to it
+    private var closeSyncOverlay: (() -> Boolean)? = null // the sync bar over the film: Back returns to the sheet
     private var subtitleLanguageLevel: String? = null // null: the language list; a code: that language's files
     private var backFromSubtitleLevel: (() -> Boolean)? = null
     private var chosenSub: Subtitle? = null
@@ -1994,6 +1995,8 @@ class PlayerActivity : Screen() {
         if (options.visibility == View.VISIBLE) {
             if (event.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(event)
             if (!down) {
+                // The sync bar first: Back leaves it for the sheet it came from.
+                if (closeSyncOverlay?.invoke() == true) return true
                 // In the subtitle files list Back returns to the languages; elsewhere it closes the sheet.
                 if (backFromSubtitleLevel?.invoke() == true) return true
                 closeOptions()
@@ -2708,7 +2711,7 @@ class PlayerActivity : Screen() {
             optionsLeft.text = if (live || duration <= 0) "" else "−${clock((duration - position).coerceAtLeast(0))}"
         }
         val remaining = (duration - position).coerceAtLeast(0)
-        val end = if (duration > 0) SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(System.currentTimeMillis() + (remaining / player.playbackParameters.speed).toLong())) else null
+        val end = if (duration > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(System.currentTimeMillis() + (remaining / player.playbackParameters.speed).toLong())) else null
         if (started) {
             pauseFacts.text = playerPauseFacts(subtitle.text.toString(), end, isTrailer, live, getString(R.string.player_ends_at))
             pauseFacts.visibility = if (pauseFacts.text.isEmpty()) View.GONE else View.VISIBLE
@@ -2957,13 +2960,11 @@ class PlayerActivity : Screen() {
         }
 
         var syncTimingHeader: TextView? = null
-        var quickTimingValue: TextView? = null
         val timingResetPills = mutableListOf<TextView>()
 
         fun updateAllTimingHeaders() {
             val label = timing(subDelay)
             syncTimingHeader?.text = getString(R.string.subtitle_timing_heading, label).uppercase()
-            quickTimingValue?.text = label
             timingResetPills.forEach { it.setTextColor(if (subDelay != 0L) ACCENT else TEXT_3) }
         }
 
@@ -3184,29 +3185,7 @@ class PlayerActivity : Screen() {
                 visibility = if (currentSelectedSubId == "sub:0") View.GONE else View.VISIBLE
             }
             quickTimingCard = timingCard
-            timingCard.addView(caps(R.string.quick_timing, TEXT_3), wrap().apply { bottomMargin = dp(6) })
-            val timingCardButtons = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                val minus = timingPill("− 0.25s") { adjustTiming(-250L) }
-                val reset = timingPill(timing(subDelay), isReset = true) { resetTiming() }.also { quickTimingValue = it }
-                val plus = timingPill("+ 0.25s") { adjustTiming(+250L) }
-                val onUpToLastTrack = View.OnKeyListener { _, keyCode, event ->
-                    if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                        subHolders.lastOrNull()?.row?.requestFocus()
-                        return@OnKeyListener true
-                    }
-                    false
-                }
-                minus.setOnKeyListener(onUpToLastTrack)
-                reset.setOnKeyListener(onUpToLastTrack)
-                plus.setOnKeyListener(onUpToLastTrack)
-                addView(minus, LinearLayout.LayoutParams(0, dp(30), 1f).apply { marginEnd = dp(6) })
-                addView(reset, LinearLayout.LayoutParams(0, dp(30), 1.2f).apply { marginEnd = dp(6) })
-                addView(plus, LinearLayout.LayoutParams(0, dp(30), 1f))
-            }
-            timingCard.addView(timingCardButtons, LinearLayout.LayoutParams(-1, dp(30)))
-            timingCard.addView(caps(R.string.color, TEXT_3), wrap().apply { topMargin = dp(8); bottomMargin = dp(4) })
+            timingCard.addView(caps(R.string.color, TEXT_3), wrap().apply { bottomMargin = dp(4) })
             timingCard.addView(createColorRow("subtitles"), LinearLayout.LayoutParams(-1, dp(30)))
 
             val timingDivider = divider().apply {
@@ -3366,7 +3345,7 @@ class PlayerActivity : Screen() {
             val focusedHolder = focusedTrackId?.let { id -> subHolders.firstOrNull { it.track.id == id } }
             when {
                 focusedHolder != null -> focusedHolder.row.requestFocus()
-                wasTimingFocused -> timingCardButtons.getChildAt(1)?.requestFocus()
+                wasTimingFocused -> findFirstFocusable(timingCard)?.requestFocus()
                 level != null -> // a language just opened: the file in use, or the first one under the Back row
                     (subHolders.firstOrNull { it.track.id == currentSelectedSubId } ?: subHolders.getOrNull(1))
                         ?.row?.requestFocus()
@@ -3525,46 +3504,102 @@ class PlayerActivity : Screen() {
         syncTimingHeader = timingHeader
         syncPanel.addView(timingHeader, wrap().apply { topMargin = dp(4); bottomMargin = dp(8) })
 
-        syncPanel.addView(caps(R.string.timing_earlier_heading, TEXT_3), wrap().apply { bottomMargin = dp(4) })
-        val earlierRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            val pills = listOf(
-                timingPill("− 0.5s") { adjustTiming(-500L) },
-                timingPill("− 0.25s") { adjustTiming(-250L) },
-                timingPill("− 0.1s") { adjustTiming(-100L) }
-            )
-            pills.forEachIndexed { idx, pill ->
-                pill.setOnKeyListener { _, keyCode, event ->
-                    if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
-                        tabPills[2].requestFocus()
-                        return@setOnKeyListener true
-                    }
-                    false
+        // Stremio's sync bar: the sheet steps aside so the film and its subtitles show while the delay is nudged.
+        var syncRow: LinearLayout? = null
+        var syncBar: LinearLayout? = null
+        fun syncLabel() = if (subDelay == 0L) "0.0 s" else String.format(java.util.Locale.US, "%+.1f s", subDelay / 1000f)
+        fun openSyncBar() {
+            sheet.visibility = View.GONE
+            optionsBar.visibility = View.GONE
+            optionsElapsed.visibility = View.GONE
+            optionsLeft.visibility = View.GONE
+            val value = text(syncLabel(), SMALL, bold = true).apply {
+                gravity = Gravity.CENTER
+                minWidth = dp(64)
+                maxLines = 1
+            }
+            fun nudge(delta: Long) {
+                adjustTiming(delta)
+                value.text = syncLabel()
+            }
+            // Holding OK on an arrow repeats the nudge, the way Stremio's bar does.
+            fun arrows(symbol: String, description: Int, delta: Long) = iconButton(symbol, getString(description)) { nudge(delta) }.apply {
+                setOnKeyListener { _, keyCode, event ->
+                    if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER && event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) {
+                        nudge(delta); true
+                    } else false
                 }
-                addView(pill, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                    if (idx < pills.lastIndex) marginEnd = dp(6)
-                })
             }
+            val playPause = object : ImageView(this) {
+                fun paint() {
+                    setImageResource(if (player.playWhenReady) R.drawable.ic_pause else R.drawable.ic_play)
+                    contentDescription = getString(if (player.playWhenReady) R.string.player_pause else R.string.action_play)
+                }
+            }.apply {
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                imageTintList = ColorStateList.valueOf(TEXT_2)
+                background = glass(ICON_BUTTON_H / 2)
+                isFocusable = true
+                setOnFocusChangeListener { v, has ->
+                    v.background = glass(ICON_BUTTON_H / 2, has)
+                    imageTintList = ColorStateList.valueOf(if (has) TEXT else TEXT_2)
+                }
+                setOnClickListener {
+                    if (player.playWhenReady) player.pause() else player.play()
+                    paint()
+                }
+                paint()
+            }
+            fun close() {
+                syncBar?.let(options::removeView)
+                syncBar = null
+                closeSyncOverlay = null
+                sheet.visibility = View.VISIBLE
+                optionsBar.visibility = View.VISIBLE
+                optionsElapsed.visibility = View.VISIBLE
+                optionsLeft.visibility = View.VISIBLE
+                syncRow?.requestFocus()
+            }
+            val closeX = iconButton("✕", getString(R.string.action_cancel), iconRes = R.drawable.ic_close) { close() }
+            val bar = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(20), dp(12), dp(20), dp(14))
+                background = GradientDrawable().apply {
+                    setColor(VIDEO_GLASS_BASE)
+                    val r = dp(14).toFloat()
+                    cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r) // flat against the screen's top edge
+                }
+                addView(playPause, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)))
+                addView(arrows("−", R.string.timing_earlier_heading, -100L),
+                    LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginStart = dp(12) })
+                addView(value, LinearLayout.LayoutParams(dp(64), -2).apply { marginStart = dp(12) })
+                addView(arrows("+", R.string.timing_later_heading, +100L),
+                    LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginStart = dp(12) })
+                addView(closeX, LinearLayout.LayoutParams(dp(ICON_BUTTON_H), dp(ICON_BUTTON_H)).apply { marginStart = dp(12) })
+            }
+            options.addView(bar, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL))
+            syncBar = bar
+            closeSyncOverlay = { if (syncBar != null) { close(); true } else false }
+            playPause.requestFocus()
         }
-        syncPanel.addView(earlierRow, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(8) })
-
-        syncPanel.addView(caps(R.string.timing_later_heading, TEXT_3), wrap().apply { bottomMargin = dp(4) })
-        val laterRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
+        val row = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val pills = listOf(
-                timingPill("+ 0.1s") { adjustTiming(+100L) },
-                timingPill("+ 0.25s") { adjustTiming(+250L) },
-                timingPill("+ 0.5s") { adjustTiming(+500L) }
-            )
-            pills.forEachIndexed { idx, pill ->
-                addView(pill, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
-                    if (idx < pills.lastIndex) marginEnd = dp(6)
-                })
+            setPadding(dp(10), 0, dp(10), 0)
+            addView(text(R.string.sync_while_watching, BODY, color = TEXT_2), wrap())
+            addView(View(this@PlayerActivity), LinearLayout.LayoutParams(0, 1, 1f))
+            rowFocus(8)
+            setOnKeyListener { _, keyCode, event ->
+                if (event.action == KeyEvent.ACTION_DOWN && keyCode == KeyEvent.KEYCODE_DPAD_UP) {
+                    tabPills[2].requestFocus(); return@setOnKeyListener true
+                }
+                false
             }
+            setOnClickListener { openSyncBar() }
         }
-        syncPanel.addView(laterRow, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(8) })
+        syncRow = row
+        syncPanel.addView(row, LinearLayout.LayoutParams(-1, dp(36)).apply { bottomMargin = dp(8) })
 
         val resetPill = timingPill(getString(R.string.timing_reset), isReset = true) { resetTiming() }
         syncPanel.addView(resetPill, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(14) })
@@ -3676,6 +3711,7 @@ class PlayerActivity : Screen() {
 
     private fun closeOptions() {
         refreshOptionsSubtitles = null
+        closeSyncOverlay = null
         options.visibility = View.GONE
         showControls(optionsOpener ?: audioButton)
     }

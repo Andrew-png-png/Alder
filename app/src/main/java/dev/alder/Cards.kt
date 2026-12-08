@@ -90,13 +90,14 @@ internal class MediaCardView(
     val grid: Boolean = false,
     val dimAlpha: Float = Screen.CARD_DIM,
     progress: Float = 0f,
-    private val finished: Boolean = false,
+    finished: Boolean = false,
     newEpisodes: Int = 0,
     val live: Boolean = false,
     var settled: Boolean = true,
     val fadeIn: Boolean = true,
     val retryOnFailure: Boolean = false,
     val liftShadow: Boolean = true,
+    val named: Boolean = false, // keep the title under the poster once it loads, as Stremio's cards do
 ) : FrameLayout(screen) {
 
     var payload: Any? = null
@@ -151,6 +152,9 @@ internal class MediaCardView(
     private var onFocusHandler: ((Boolean) -> Unit)? = null
     private var badgeView: TextView? = null
     private var shownNewEpisodes = newEpisodes
+    private var watchProgress = progress
+    private var finishedNow = finished
+    private var watchBar: LinearLayout? = null
 
     init {
         setBackgroundColor(if (grid || !wide) Screen.CARD_PLACEHOLDER else Screen.BASE)
@@ -161,25 +165,22 @@ internal class MediaCardView(
         clipToOutline = true
 
         face.addView(image, LayoutParams(-1, -1))
-        if (wide && !live) titleShade.visibility = View.VISIBLE
-        if (wide && !live) nameView.visibility = View.VISIBLE
+        if ((wide || named) && !live) titleShade.visibility = View.VISIBLE
+        if ((wide || named) && !live) nameView.visibility = View.VISIBLE
 
         addView(face, LayoutParams(-1, -1))
         if (hasProgress) {
-            addView(screen.progressBar(progress), LayoutParams(-1, screen.dp(3), Gravity.BOTTOM).apply {
-                setMargins(screen.dp(insetDp), 0, screen.dp(insetDp), screen.dp(10))
-            })
+            watchBar = screen.progressBar(progress).also {
+                addView(it, LayoutParams(-1, screen.dp(3), Gravity.BOTTOM).apply {
+                    setMargins(screen.dp(insetDp), 0, screen.dp(insetDp), screen.dp(10))
+                })
+            }
         }
         renderBadge()
         addView(shade, LayoutParams(-1, -1))
 
         isFocusable = true
-        contentDescription = listOfNotNull(
-            titleName,
-            screen.getString(R.string.card_watched).takeIf { finished },
-            screen.getString(R.string.card_progress, (progress.coerceIn(0f, 1f) * 100).toInt()).takeIf { progress > 0f && !finished },
-            screen.getString(R.string.player_live).takeIf { live },
-        ).joinToString(", ")
+        describe()
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
         face.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         setOnFocusChangeListener { _, has ->
@@ -190,6 +191,33 @@ internal class MediaCardView(
 
     fun setOnFocusChanged(handler: (Boolean) -> Unit) {
         onFocusHandler = handler
+    }
+
+    private fun describe() {
+        contentDescription = listOfNotNull(
+            titleName,
+            screen.getString(R.string.card_watched).takeIf { finishedNow },
+            screen.getString(R.string.card_progress, (watchProgress.coerceIn(0f, 1f) * 100).toInt())
+                .takeIf { watchProgress > 0f && !finishedNow },
+            screen.getString(R.string.player_live).takeIf { live },
+        ).joinToString(", ")
+    }
+
+    /** The library came back with new watch state for the same title: move the bar where the card is, don't rebuild it. */
+    fun setWatch(to: Float, done: Boolean) {
+        if (watchProgress == to && finishedNow == done) return
+        watchProgress = to
+        finishedNow = done
+        renderBadge()
+        describe()
+        if (grid || to <= 0f) return
+        val bar = watchBar ?: screen.progressBar(to).also { made ->
+            watchBar = made
+            addView(made, LayoutParams(-1, screen.dp(3), Gravity.BOTTOM).apply {
+                setMargins(screen.dp(insetDp), 0, screen.dp(insetDp), screen.dp(10))
+            })
+        }
+        screen.setProgressBar(bar, to)
     }
 
     fun refresh(poster: String? = posterUrl, art: String? = artUrl, isSettled: Boolean = settled) {
@@ -206,7 +234,7 @@ internal class MediaCardView(
     }
 
     private fun renderBadge() {
-        val label = cardBadgeLabel(grid, finished, shownNewEpisodes)
+        val label = cardBadgeLabel(grid, finishedNow, shownNewEpisodes)
         if (label == null) {
             badgeView?.let { removeView(it); badgeView = null }
             return
@@ -286,7 +314,7 @@ internal class MediaCardView(
             }
         }) {
             if (live) fitLogo()
-            val showTitle = cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
+            val showTitle = named || cardNeedsTitle(live, wide, image.tag as? String, posterUrl)
             if (showTitle) titleShade.visibility = View.VISIBLE
             else if (titleShadeMade.isInitialized()) titleShade.visibility = View.GONE
             if (showTitle || nameMade.isInitialized()) nameView.visibility = if (showTitle) View.VISIBLE else View.INVISIBLE

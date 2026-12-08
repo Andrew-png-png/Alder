@@ -131,11 +131,9 @@ class SearchActivity : Screen() {
             setTextColor(TEXT)
             textSize = BODY
             setSingleLine()
-            // A search field, not prose. The visible-password variation is the strongest hint an IME understands:
-            // no dictionary strip, auto-correct or personalised learning, while the text stays readable.
+            // A search field, not prose: no auto-correct and nothing learned from what's typed. The suggestion
+            // strip stays on — it's where our title completions land (the keyboard's own words may show first).
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
             showSoftInputOnFocus = true // the TV's own Leanback keyboard, as Stremio uses
             background = null
             setPadding(dp(10), 0, dp(5), 0)

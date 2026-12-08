@@ -861,6 +861,14 @@ abstract class Screen : Activity() {
         addView(View(context), LinearLayout.LayoutParams(0, -1, 1f - p))
     }
 
+    /** Move a bar [progressBar] made earlier to a new place without rebuilding it. */
+    internal fun setProgressBar(bar: LinearLayout, progress: Float) {
+        val p = progress.coerceIn(0f, 1f)
+        (bar.getChildAt(0).layoutParams as LinearLayout.LayoutParams).weight = p
+        (bar.getChildAt(1).layoutParams as LinearLayout.LayoutParams).weight = 1f - p
+        bar.requestLayout()
+    }
+
     protected fun timeLeft(duration: Long, position: Long): String? {
         if (position <= 0 || duration <= position) return null
         val minutes = (duration - position) / 60_000

@@ -10,7 +10,7 @@
     <string name="action_cancel">Cancel</string>
     <string name="action_try_again">Try again</string>
     <string name="action_got_it">Got it</string>
-    <string name="finding_sources">Finding sources…</string>
+    <string name="finding_sources">Finding sourcesâ€¦</string>
     <string name="key_browse">Browse</string>
     <string name="key_back">Back</string>
     <string name="key_exit">Exit</string>
@@ -73,7 +73,7 @@
     <string name="filter_all">All</string>
     <string name="list_sort">Sort</string>
     <string name="list_sort_recent">Recently added</string>
-    <string name="list_sort_name">A–Z</string>
+    <string name="list_sort_name">Aâ€“Z</string>
     <string name="list_sort_unwatched">Unwatched first</string>
     <string name="list_empty">Titles you save with + appear here</string>
     <string name="list_empty_movies">No movies in My Lobby</string>
@@ -91,10 +91,10 @@
 
     <!-- Title page -->
     <string name="details_load_failed">Couldn\'t load this title\'s details.</string>
-    <string name="details_episodes_below">▾  Episodes</string>
-    <string name="details_more_below">▾  More like this</string>
-    <string name="details_premiere">Premiere  ·  S%1$d E%2$d airs %3$s</string>
-    <string name="details_up_to_date">Up to date  ·  S%1$d E%2$d airs %3$s</string>
+    <string name="details_episodes_below">â–¾  Episodes</string>
+    <string name="details_more_below">â–¾  More like this</string>
+    <string name="details_premiere">Premiere  Â·  S%1$d E%2$d airs %3$s</string>
+    <string name="details_up_to_date">Up to date  Â·  S%1$d E%2$d airs %3$s</string>
     <string name="details_airs_soon">soon</string>
     <string name="airs_on">Airs %1$s</string>
     <string name="action_episodes">Episodes</string>
@@ -115,7 +115,7 @@
     <string name="cast_more">+%1$d more</string>
     <string name="cast_director">Director</string>
     <string name="directed_by">Directed by %1$s</string>
-    <string name="loading_trailer">Loading trailer…</string>
+    <string name="loading_trailer">Loading trailerâ€¦</string>
 
     <!-- Player -->
     <string name="sleep_after_episode">After this episode</string>
@@ -127,10 +127,10 @@
     <string name="timing_later">%1$+.2f s  later</string>
     <string name="player_ends_at">Ends %1$s</string>
     <string name="player_loading">Loading</string>
-    <string name="player_starting">Starting · %1$s</string>
-    <string name="player_starting_stream">Starting stream…</string>
+    <string name="player_starting">Starting Â· %1$s</string>
+    <string name="player_starting_stream">Starting streamâ€¦</string>
 <string name="player_source_failed_next">That source failed. Trying the next one.</string>
-    <string name="player_source_failed_choose">That source failed · choose another source</string>
+    <string name="player_source_failed_choose">That source failed Â· choose another source</string>
     <string name="player_switch_prompt">Switch to %1$dp?</string>
     <string name="player_switch_desc">This %1$dp source stopped 3 times in a minute. A smaller file may play more smoothly from %2$s.</string>
     <string name="player_switch_to">Switch to %1$dp</string>
@@ -149,17 +149,17 @@
     <string name="player_seek">Seek</string>
     <string name="player_audio_subtitles">Audio &amp; subtitles</string>
     <string name="player_speed">Playback speed</string>
-    <string name="player_speed_passthrough_note">Audio pauses briefly when switching to or from 1×.</string>
+    <string name="player_speed_passthrough_note">Audio pauses briefly when switching to or from 1Ã—.</string>
     <string name="player_change_stream">Change stream</string>
     <string name="player_pause">Pause</string>
     <string name="player_info">Info</string>
     <string name="player_live">Live</string>
-    <string name="player_chapters">%1$s  ·  ▲ Chapters</string>
+    <string name="player_chapters">%1$s  Â·  â–² Chapters</string>
     <string name="player_cannot_seek">This source can\'t skip ahead. Change stream to try another.</string>
     <string name="tab_subtitles">Subtitles</string>
     <string name="tab_audio">Audio</string>
     <string name="tab_sync_style">Sync &amp; Style</string>
-    <string name="subtitle_timing_heading">Subtitle timing · %1$s</string>
+    <string name="subtitle_timing_heading">Subtitle timing Â· %1$s</string>
     <string name="color_white">White</string>
     <string name="color_gray">Gray</string>
     <string name="color_yellow">Yellow</string>
@@ -170,7 +170,6 @@
     <string name="track_preferred">Preferred</string>
     <string name="track_recent">Recent</string>
     <string name="track_in_file">in the file</string>
-    <string name="quick_timing">Quick timing</string>
     <string name="subtitle_color">Subtitle color</string>
     <string name="tracks_pinned">Pinned</string>
     <string name="all_languages">All languages (%1$d)</string>
@@ -180,6 +179,7 @@
     <string name="timing_earlier_heading">Earlier</string>
     <string name="timing_later_heading">Later</string>
     <string name="timing_reset">Reset timing (0.0s)</string>
+    <string name="sync_while_watching">Adjust subtitles while watching</string>
     <string name="subtitle_appearance">Subtitle appearance</string>
     <string name="subtitle_size">Size</string>
     <string name="size_small">Small</string>
@@ -189,7 +189,7 @@
     <string name="color">Color</string>
     <string name="background_box">Background box</string>
     <string name="sleep_timer">Sleep timer</string>
-    <string name="player_change_stream_arrow">Change stream  →</string>
+    <string name="player_change_stream_arrow">Change stream  â†’</string>
     <string name="subtitles_off">Subtitles off</string>
     <string name="subtitles_on">Subtitles on</string>
     <string name="subtitles_in">%1$s subtitles</string>
@@ -253,7 +253,7 @@
     <string name="player_no_other_app">No other video player is on this TV. Lobby plays the video.</string>
     <string name="clear_dialogue_setting_hint">Lifts voices above music and loud effects when using TV speakers.</string>
     <string name="dubbed">Dubbed releases</string>
-    <string name="dubbed_hint">Original first puts dubbed releases last. My language first uses Lobby’s player to check the audio before automatic playback. You can still choose any source.</string>
+    <string name="dubbed_hint">Original first puts dubbed releases last. My language first uses Lobbyâ€™s player to check the audio before automatic playback. You can still choose any source.</string>
     <string name="dubbed_original">Original first</string>
     <string name="dubbed_mine">My language first</string>
     <string name="subs_default">Subtitles by default</string>
@@ -290,7 +290,7 @@
     <string name="my_addons_hint">Add by URL, reorder or remove this profile\'s add-ons.</string>
     <string name="reload_addons">Reload add-ons from Stremio</string>
     <string name="reload_addons_hint">Fetch this profile\'s add-ons after installing some elsewhere.</string>
-    <string name="reloading">Reloading…</string>
+    <string name="reloading">Reloadingâ€¦</string>
     <string name="reload_failed">Reload failed</string>
     <string name="switch_profile_hint">Choose who is watching.</string>
     <string name="manage_profiles">Manage profiles</string>
@@ -341,17 +341,17 @@
     <string name="version">Version %1$s</string>
     <!-- Fork updates -->
     <string name="updates" translatable="false">Check for updates</string>
-    <string name="updates_checking" translatable="false">Checking…</string>
+    <string name="updates_checking" translatable="false">Checkingâ€¦</string>
     <string name="updates_hint" translatable="false">Checks for signed updates from Andrew-png-png/Alder on GitHub.</string>
-    <string name="updates_install" translatable="false">Install %1$s  ›</string>
-    <string name="updates_check_failed" translatable="false">Couldn’t check · Try again  ›</string>
+    <string name="updates_install" translatable="false">Install %1$s  â€º</string>
+    <string name="updates_check_failed" translatable="false">Couldnâ€™t check Â· Try again  â€º</string>
     <string name="updates_up_to_date" translatable="false">Up to date</string>
     <string name="updates_allow_title" translatable="false">Allow Lobby to install updates</string>
-    <string name="updates_allow_steps" translatable="false">Enable “Install unknown apps” for Lobby in your TV settings, then return to About and select Check for updates again.</string>
+    <string name="updates_allow_steps" translatable="false">Enable â€œInstall unknown appsâ€ for Lobby in your TV settings, then return to About and select Check for updates again.</string>
     <string name="updates_allow_again" translatable="false">Allow Lobby to install unknown apps, then select Check for updates again.</string>
-    <string name="updates_downloading" translatable="false">Downloading Lobby %1$s…</string>
-    <string name="updates_download_failed" translatable="false">Couldn’t install the update</string>
-    <string name="updates_download_failed_desc" translatable="false">Check the TV’s connection and try again from Settings › About.</string>
+    <string name="updates_downloading" translatable="false">Downloading Lobby %1$sâ€¦</string>
+    <string name="updates_download_failed" translatable="false">Couldnâ€™t install the update</string>
+    <string name="updates_download_failed_desc" translatable="false">Check the TVâ€™s connection and try again from Settings â€º About.</string>
     <string name="about_hint">Lobby is a TV interface for your Stremio account.</string>
     <string name="about_desc">A TV interface for your Stremio account.</string>
     <string name="whats_new_hint">The changes in the version on this TV.</string>
@@ -371,7 +371,7 @@
     <string name="report_sent_title">Report sent</string>
     <string name="report_sent_desc">Thank you. It helps fix the problem.</string>
     <string name="report_failed_title">Couldn\'t send the report</string>
-    <string name="report_failed_desc">Check the internet connection. To try again, select Settings › About › Send report.</string>
+    <string name="report_failed_desc">Check the internet connection. To try again, select Settings â€º About â€º Send report.</string>
     <string name="this_profile">This profile</string>
     <string name="nothing_hidden">Nothing is hidden</string>
     <string name="nothing_hidden_desc">Titles you remove from Continue Watching show here.</string>
@@ -397,7 +397,7 @@
     <string name="search_remove_query">Remove %1$s</string>
     <string name="search_hold_to_remove">Hold OK to remove</string>
     <string name="search_unavailable">Search is unavailable right now.</string>
-    <string name="search_no_matches">No matches · Try a shorter title</string>
+    <string name="search_no_matches">No matches Â· Try a shorter title</string>
     <plurals name="search_titles">
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>
@@ -407,7 +407,7 @@
     <string name="streams_quality">Quality</string>
     <string name="streams_release">Release</string>
     <string name="streams_size">Size</string>
-    <string name="streams_help">"  Play this source  ·  Best match follows your stream settings: %1$s."</string>
+    <string name="streams_help">"  Play this source  Â·  Best match follows your stream settings: %1$s."</string>
     <string name="streams_load_failed">Couldn\'t load sources. Check your connection and try again.</string>
     <string name="streams_none_for_kind">None of your add-ons have sources for this kind of title. Add one that does in Stremio.</string>
     <string name="streams_no_addons">No stream add-ons are connected. Add one in Stremio to find sources.</string>
@@ -495,7 +495,7 @@
     <string name="profiles_sign_in_again">Sign in again</string>
     <string name="profiles_whos_here">Who\'s here tonight?</string>
     <string name="profiles_hold_ok">Hold OK</string>
-    <string name="profiles_hold_ok_does">Rename · PIN · Colour · Remove</string>
+    <string name="profiles_hold_ok_does">Rename Â· PIN Â· Colour Â· Remove</string>
     <string name="profiles_rename">Rename</string>
     <string name="profiles_set_pin">Set a PIN</string>
     <string name="profiles_change_pin">Change PIN</string>
@@ -517,18 +517,18 @@
     <string name="profiles_rename_title">Rename %1$s</string>
     <string name="profiles_rename_desc">History and add-ons stay as they are.</string>
     <string name="profiles_pin_wrong">Incorrect PIN. Try again.</string>
-    <string name="profiles_pin_keys">▲ ▼ change a digit    ◀ ▶ move    OK to confirm</string>
+    <string name="profiles_pin_keys">â–² â–¼ change a digit    â—€ â–¶ move    OK to confirm</string>
     <string name="profiles_remove_title">Remove %1$s?</string>
     <string name="profiles_remove_desc">This signs %1$s out on this TV. Their Stremio account, history and addons stay as they are.</string>
-    <string name="profiles_continue">Continue    →</string>
+    <string name="profiles_continue">Continue    â†’</string>
     <string name="profiles_name_to_continue">Enter a name to continue.</string>
     <string name="profiles_welcome">Welcome to Lobby</string>
     <string name="profiles_new">New profile</string>
     <string name="profiles_name_colour">Give this profile a name and colour.</string>
     <string name="profiles_portrait_colour">Portrait colour</string>
     <string name="profiles_your_name">Your name</string>
-    <string name="profiles_getting_code">Getting a sign-in code…</string>
-    <string name="profiles_back">← Back</string>
+    <string name="profiles_getting_code">Getting a sign-in codeâ€¦</string>
+    <string name="profiles_back">â† Back</string>
     <string name="profiles_connect">Connect Stremio</string>
     <string name="profiles_signed_out">Stremio signed %1$s out of this TV. Scan with %1$s\'s phone to connect again. %1$s\'s settings and PIN stay.</string>
     <string name="profiles_scan">Scan with %1$s\'s phone. Stremio opens and asks to sign in this TV.</string>
@@ -537,10 +537,10 @@
     <string name="profiles_new_to_stremio">New to Stremio? Make an account and add your add-ons in the Stremio app or at web.stremio.com. Lobby brings them to the TV.</string>
     <string name="profiles_step">step %1$d of %2$d</string>
     <string name="profiles_step_sign_in">sign in again</string>
-    <string name="profiles_step_new">New profile · %1$s</string>
-    <string name="profiles_step_welcome">Welcome · %1$s</string>
-    <string name="profiles_waiting">Waiting for your phone · new code in %1$s</string>
-    <string name="profiles_unreachable">Can\'t reach Stremio. Trying again…</string>
+    <string name="profiles_step_new">New profile Â· %1$s</string>
+    <string name="profiles_step_welcome">Welcome Â· %1$s</string>
+    <string name="profiles_waiting">Waiting for your phone Â· new code in %1$s</string>
+    <string name="profiles_unreachable">Can\'t reach Stremio. Trying againâ€¦</string>
     <string name="profiles_same_account">This is %1$s\'s Stremio account</string>
     <string name="profiles_other_account">Use another account</string>
     <string name="profiles_continue_anyway">Continue anyway</string>
@@ -574,9 +574,9 @@
     <string name="failure_advice_format">Try another source.</string>
     <string name="failure_advice_network">Check your internet connection, then try again.</string>
     <string name="failure_advice_web_page">The add-on may have moved or closed: update or remove it in Stremio.</string>
-    <string name="failure_advice_other">Try again. If this goes on, send a report from Settings › About.</string>
+    <string name="failure_advice_other">Try again. If this goes on, send a report from Settings â€º About.</string>
     <string name="filmography_failed">Couldn\'t get this person\'s titles</string>
-    <string name="filmography_loading">Finding titles…</string>
+    <string name="filmography_loading">Finding titlesâ€¦</string>
     <string name="filmography_empty">No other titles found in your catalogs.</string>
     <string name="trailer_no_app">No app on this TV can play the trailer. Install YouTube to watch it.</string>
     <string name="catalog_incomplete">Some catalogs couldn\'t load</string>

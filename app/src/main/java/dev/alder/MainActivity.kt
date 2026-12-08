@@ -421,12 +421,12 @@ class MainActivity : Screen() {
     private class Item(
         val id: String, val type: String, val name: String, val poster: String?,
         var art: String?, var logo: String?, var about: String, var facts: List<String>,
-        val videoId: String?, val progress: Float,
-        val resume: Boolean, // has watch progress (Continue Watching, Library): its facts come from the meta addon
-        val timeLeft: String? = null,
-        val resumeAt: Long = 0,
-        val nextEpisodePending: Boolean = false,
-        val finished: Boolean = false,
+        val videoId: String?, var progress: Float,
+        var resume: Boolean, // has watch progress (Continue Watching, Library): its facts come from the meta addon
+        var timeLeft: String? = null,
+        var resumeAt: Long = 0,
+        var nextEpisodePending: Boolean = false,
+        var finished: Boolean = false,
         var newEpisodeCount: Int = 0,
         val addedAt: String? = null,
     ) {
@@ -487,9 +487,9 @@ class MainActivity : Screen() {
             // last row scrolled it away into the empty space below.
             override fun executeKeyEvent(event: KeyEvent) = false
 
-            // Coming down from the top bar, the remote returns to where it was.
+            // Coming down from the top bar, the remote returns to where it was — even if the rows were rebuilt since.
             override fun addFocusables(views: ArrayList<View>, direction: Int, focusableMode: Int) {
-                val back = last?.takeIf { it.isAttachedToWindow && !hasFocus() && direction == View.FOCUS_DOWN }
+                val back = lastCard()?.takeIf { !it.hasFocus() && direction == View.FOCUS_DOWN }
                 if (back != null) views.add(back) else super.addFocusables(views, direction, focusableMode)
             }
         }.apply {
@@ -865,7 +865,7 @@ class MainActivity : Screen() {
                 if (page.isCatalog && genreStrip.visibility != View.VISIBLE && firstRow()?.focusFirst() == true) return true
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && genreStrip.hasFocus()) {
-                (last?.takeIf { it.isAttachedToWindow && it.isShown } ?: firstRow()?.cards?.firstOrNull()
+                (lastCard() ?: firstRow()?.cards?.firstOrNull()
                     ?: librarySlot?.findViewWithTag<View>("clear_filters"))
                     ?.requestFocus()?.let { if (it) return true }
             }
@@ -909,10 +909,19 @@ class MainActivity : Screen() {
         // Down from the top bar goes to the titles, past Resume (one Up from the cards), to where the remote last was.
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN && header.hasFocus()) {
             if (warning()?.requestFocus() == true) return true
-            val to = last?.takeIf { it.isAttachedToWindow && it.isShown } ?: firstRow()?.let { it.cards[it.selected] }
+            val to = lastCard() ?: firstRow()?.let { it.cards[it.selected] }
             if (to != null) { to.requestFocus(); return true }
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    /** Where the remote last was in the rows. The rows may have been rebuilt since (a fresh library answer):
+     *  the card is found again by its tag, so the remembered place survives new cards for the same title. */
+    private fun lastCard(): View? {
+        last?.takeIf { it.isAttachedToWindow && it.isShown }?.let { return it }
+        val tag = last?.tag as? String ?: return null
+        if (!tag.startsWith("card:")) return null
+        return scroller.findViewWithTag<View>(tag)?.takeIf { it.isAttachedToWindow && it.isShown }
     }
 
     private fun dimHome(on: Boolean) {
@@ -1037,7 +1046,7 @@ class MainActivity : Screen() {
                 p.isGrid -> pageChip()?.requestFocus()
                 else -> {
                     // Already previewed by hover: go to the card the page was left on, or wait for it.
-                    val remembered = last?.takeIf { it.isAttachedToWindow }
+                    val remembered = lastCard()
                     if (remembered?.requestFocus() == true) { focusedSomething = true; jump = false }
                     else { jump = true; restorePageFocus(page, generation, takeFocus = true) }
                 }
@@ -1827,6 +1836,7 @@ class MainActivity : Screen() {
             val slot = slot()
             if (grid) librarySlot = slot
             var shown: String? = null // what's on screen, to tell whether the fresh library changed anything
+            var shownIds = "" // the titles on screen, in order: the same set can be refreshed in place
             var fresh = false
             fun show(prepared: HomeLibrary, force: Boolean = false) {
                 val (list, cw, metadata) = prepared
@@ -1838,6 +1848,7 @@ class MainActivity : Screen() {
                     val state = it.state
                     "${it.optString("_id")}:${it.optString("_mtime")}:${it.optBoolean("removed")}:${state.optLong("timeOffset")}:${state.optLong("duration")}:${state.text("video_id")}"
                 }
+                val idsKey = (if (p == Page.HOME) cw else list).joinToString { it.optString("_id") }
                 // Saved copies wait once the remote is in use; Stremio's own answer always goes in (focus stays on
                 // its title below), or a stale disk copy could hide a show for the whole visit.
                 if (what == shown || (shown != null && touched && !force)) return
@@ -1851,6 +1862,28 @@ class MainActivity : Screen() {
                     val syncGeneration = WatchNext.currentGeneration()
                     background({ WatchNext.sync(applicationContext, me.authKey, cw, me.pin != null, syncGeneration) }) {}
                 }
+                // The same titles in the same order, only their watch state moved: refresh the cards where they
+                // are. A full rebuild here was the flash on coming back from Details — every poster dropped and
+                // reloaded at once, and the ones the film had pushed out of memory came back slowly.
+                if (!firstShow && idsKey == shownIds && rows.any { isInside(it.view, slot) }) {
+                    val fresh = (if (p == Page.HOME) cw else list).associateBy { it.optString("_id") }
+                    rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { card ->
+                        val item = card.payload as? Item ?: return@forEach
+                        val next = fresh[item.id]?.let(::libraryItem) ?: return@forEach
+                        item.progress = next.progress
+                        item.resume = next.resume
+                        item.timeLeft = next.timeLeft
+                        item.resumeAt = next.resumeAt
+                        item.nextEpisodePending = next.nextEpisodePending
+                        item.finished = next.finished
+                        item.newEpisodeCount = next.newEpisodeCount
+                        card.setWatch(item.progress, item.finished)
+                        card.setNewEpisodes(item.newEpisodeCount)
+                        if (card.hasFocus()) showHero(item)
+                    } }
+                    return
+                }
+                shownIds = idsKey
                 rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
                 slot.removeAllViews()
                 if (p == Page.HOME) {
@@ -3053,6 +3086,7 @@ class MainActivity : Screen() {
             live = item.live,
             settled = item.settled,
             liftShadow = !page.hasGenreShortcuts,
+            named = !item.live,
         ).apply {
             dim(true, animate = false)
             payload = item
