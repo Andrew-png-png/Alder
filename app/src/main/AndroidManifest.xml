@@ -41,13 +41,17 @@
             </intent-filter>
         </activity>
         <activity android:name=".MainActivity" android:screenOrientation="landscape" />
-        <activity android:name=".SearchActivity" android:screenOrientation="landscape" />
+        <!-- Instant and translucent: search paints itself from the first frame, and the page behind stays drawn, so
+             Back returns to it in the same frame (an opaque screen stopped it and its Surface was rebuilt from black).
+             Fixed orientation is not allowed on a translucent activity, hence none here. -->
+        <activity android:name=".SearchActivity" android:theme="@style/Alder.Instant" />
         <activity android:name=".SettingsActivity" android:screenOrientation="landscape" />
         <activity android:name=".AddonsActivity" android:screenOrientation="landscape" />
         <!-- Translucent, like the sources: the page paints every pixel itself, and the screen behind stays alive, so
-             Back returns to it in the same frame instead of a window rebuilt from black. Fixed orientation is not
+             Back returns to it in the same frame instead of a window rebuilt from black. The instant style appears in
+             one frame (no scale over the screen behind) and fades out on the way back. Fixed orientation is not
              allowed on a translucent activity, hence none here (the TV is landscape anyway). -->
-        <activity android:name=".DetailsActivity" android:theme="@style/Alder.Over" />
+        <activity android:name=".DetailsActivity" android:theme="@style/Alder.Instant" />
         <activity android:name=".StreamsActivity" android:theme="@style/Alder.Over" />
         <activity
             android:name=".PlayerActivity"

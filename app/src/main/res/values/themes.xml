@@ -13,6 +13,22 @@
         <item name="android:windowBackground">@android:color/transparent</item>
     </style>
 
+    <!-- A screen over another that paints itself opaque from its first frame (a title page, search). It appears at
+         once — no scale or fade that would show the screen behind through its edges — and fades out on the way back
+         over the screen that stayed drawn underneath. -->
+    <style name="Alder.Instant">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowAnimationStyle">@style/Alder.Instant.Screens</item>
+    </style>
+
+    <style name="Alder.Instant.Screens" parent="@android:style/Animation.Activity">
+        <item name="android:activityOpenEnterAnimation">@anim/screen_hold</item>
+        <item name="android:activityOpenExitAnimation">@anim/screen_hold</item>
+        <item name="android:activityCloseEnterAnimation">@anim/screen_hold</item>
+        <item name="android:activityCloseExitAnimation">@anim/screen_close_exit</item>
+    </style>
+
     <!-- The player: the screen behind dims to black before the video fades up. -->
     <style name="Alder.Player">
         <item name="android:windowAnimationStyle">@style/Alder.Screens.Player</item>

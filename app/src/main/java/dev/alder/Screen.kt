@@ -237,6 +237,9 @@ abstract class Screen : Activity() {
         shadeSource = null
         window.setBackgroundDrawable(null) // the scene paints the whole screen
         setContentView(FrameLayout(this).apply {
+            // A solid base under the art, so a translucent window (a title page, the sources) is never see-through
+            // while its backdrop is still loading: the screen behind must not show between the two.
+            addView(View(context).apply { setBackgroundColor(BASE) }, FrameLayout.LayoutParams(-1, -1))
             addView(backdrop, FrameLayout.LayoutParams(-1, -1))
             windowShade = View(context).apply {
                 background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(0xEB0E0C0A.toInt(), 0x000E0C0A, 0x000E0C0A))

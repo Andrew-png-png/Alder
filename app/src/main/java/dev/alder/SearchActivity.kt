@@ -716,6 +716,12 @@ class SearchActivity : Screen() {
             return
         }
         rendered = key
+        // One line per drawn row, with the ids and names behind it: a duplicate seen on the TV is traced from the
+        // Diagnostics screen to two add-ons, two id spaces or a file copy of a title — no guesswork, no UI change.
+        sections.forEach { (label, list) ->
+            Diag.record(label.trim() + " " + list.size + ": " +
+                list.take(5).joinToString(" | ") { it.id + ":" + it.name.take(28) } + (if (list.size > 5) " | …" else ""))
+        }
         val posters = mutableListOf<() -> Unit>()
         cards.forEach { it.unload() }
         cards.clear()
