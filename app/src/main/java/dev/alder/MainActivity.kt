@@ -576,6 +576,7 @@ class MainActivity : Screen() {
             // Rows settle after a focus move (the next heading can peek in): name it once, whichever shows.
             main.removeCallbacks(nextRowCheck); main.postDelayed(nextRowCheck, 300)
         }
+        restoreMemory() // the tab, row and card the remote was on, from disk: they survive the app being closed
         val initialPage = Page.find(intent.getStringExtra("page"))
             ?: Page.find(lastPage) // this screen was rebuilt while a title was open: it comes back to its tab
             ?: when (Settings.startTab(this)) {
@@ -585,6 +586,12 @@ class MainActivity : Screen() {
                 "discover" -> if (Settings.tabShown(this, "discover")) Page.DISCOVER else Page.HOME
                 else -> Page.HOME
             }
+        // A remembered card opens with its page: wait for it and put the remote on it (not on row 1, which would
+        // also overwrite the spot the moment its first card took focus).
+        if (pageSpot[initialPage] != null) {
+            jump = true
+            waitingForRow = true
+        }
         showPage(initialPage)
         main.postDelayed(::warmPages, WARM_AFTER)
     }
@@ -741,6 +748,49 @@ class MainActivity : Screen() {
         }
     }) {}
 
+    // ---------- memory on disk ----------
+    // The cards the remote last had per tab lived only in RAM until now: closing the app, or Android taking the
+    // process back on a TV box, erased them and the next start opened on row 1. Small and per profile.
+
+    private fun memoryKey() = "viewMemory:${profile.id}"
+
+    private fun saveMemory() {
+        if (!::profile.isInitialized || isFinishing) return
+        val spots = JSONArray().apply {
+            pageSpot.forEach { (p, s) -> put(JSONArray().put(p.label).put(s.row).put(s.id)) }
+        }
+        val positions = JSONArray().apply {
+            rowPositions.entries.filter { it.key.startsWith("${profile.id}|") }.take(300)
+                .forEach { (key, index) -> put(JSONArray().put(key).put(index)) }
+        }
+        getSharedPreferences("home", MODE_PRIVATE).edit().putString(memoryKey(),
+            JSONObject().put("spot", spots).put("rows", positions).put("page", lastPage).toString()).apply()
+    }
+
+    private fun restoreMemory() {
+        if (lastPage != null || pageSpot.isNotEmpty()) return // this process already knows better
+        val raw = getSharedPreferences("home", MODE_PRIVATE).getString(memoryKey(), null) ?: return
+        runCatching { JSONObject(raw) }.getOrNull()?.let { j ->
+            j.optString("page").takeIf { it.isNotBlank() }?.let { lastPage = it }
+            j.optJSONArray("spot")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val pair = a.optJSONArray(i) ?: continue
+                    val p = Page.find(pair.optString(0)) ?: continue
+                    val row = pair.optString(1)
+                    val id = pair.optString(2)
+                    if (id.isNotEmpty()) pageSpot[p] = Spot(row, id)
+                }
+            }
+            j.optJSONArray("rows")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val pair = a.optJSONArray(i) ?: continue
+                    rowPositions[pair.optString(0)] = pair.optInt(1)
+                }
+            }
+        }
+        Diag.record("memory: restored ${pageSpot.size} spots, ${rowPositions.size} rows, page=${lastPage ?: "none"}")
+    }
+
     private var lastFeaturedHome = false
     private var lastHiddenRows: Set<String> = emptySet()
     private var lastHeroRatingsKey: String? = null
@@ -749,6 +799,15 @@ class MainActivity : Screen() {
     // the library's rows are redrawn, so the remote stays where it was on the rest of the page.
     override fun onRestart() {
         super.onRestart()
+        childOpened = false
+        returnedFromChild()
+    }
+
+    /**
+     * Back from a title, the sources or the player. An opaque screen above this one stops it (onRestart); the title
+     * page is translucent, so it only pauses it and onResume does this instead — one path either way.
+     */
+    private fun returnedFromChild() {
         val focused = currentFocus?.let { view -> (view.tag as? String) ?: view.javaClass.simpleName } ?: "none"
         Diag.record("main: restart on ${page.label}, focus=$focused")
         // Back from a title or the player: the remote goes to its card. Android can drop the focus while the other
@@ -789,6 +848,7 @@ class MainActivity : Screen() {
     private var pageHidden = false // a switching page stays unseen till its remembered card is placed: no jump into view
     private var waitingForRow = false // Down on the top bar: its own keypress must not cancel the wait for the card
     private var returnToCard = false // a title or the player was opened from here: back returns the remote to its card
+    private var childOpened = false // a screen was opened over this one: onRestart or onResume returns to it, once
     private var backDownHere = false // this window saw the Back press: a release it didn't (the player finished on it) must not move the remote
     private val revealPage = Runnable { revealNow() }
     private var lastRowMove = 0L // when a held Up/Down last stepped a row
@@ -796,6 +856,11 @@ class MainActivity : Screen() {
     override fun onResume() {
         super.onResume()
         if (!::profile.isInitialized) return
+        // The title page is translucent: this screen was only paused, and onRestart never ran for it.
+        if (childOpened) {
+            childOpened = false
+            returnedFromChild()
+        }
         val key = profile.authKey
         background({ syncWatchProgress(key) }) {}
         // ponytail: idle dim and the cinema screensaver are off (2026-10-26, not wanted yet); post `idle` here to bring the cinema back.
@@ -828,6 +893,7 @@ class MainActivity : Screen() {
 
     override fun onPause() {
         cancelStreamResolution()
+        saveMemory()
         super.onPause()
         main.removeCallbacks(idle)
         main.removeCallbacks(idleDim)
@@ -890,11 +956,25 @@ class MainActivity : Screen() {
         if (event.action == KeyEvent.ACTION_DOWN && (page.isCatalog || page.isGrid) && mode == Mode.BROWSE) {
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && header.hasFocus()) {
                 if (warning()?.requestFocus() == true) return true
-                pageChip()?.requestFocus()?.let { if (it) return true }
+                // Down goes back to the remembered card first (the generic block below): the chips only catch it
+                // on a page the remote has not been on yet, or Down always started from the genre row again.
+                if (pageSpot[page] == null) pageChip()?.requestFocus()?.let { if (it) return true }
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && genreStrip.hasFocus()) {
-                (lastCard() ?: firstRow()?.cards?.firstOrNull()
-                    ?: librarySlot?.findViewWithTag<View>("clear_filters"))
+                val remembered = pageSpot[page]?.let(::spotCard)?.takeIf { it.isAttachedToWindow && it.height > 0 }
+                if (remembered != null) {
+                    // The card may sit in a row kept invisible below the band: place it, show the band, then take it.
+                    placeInstant(remembered)
+                    updateImages()
+                    if (remembered.requestFocus()) return true
+                }
+                if (pageSpot[page] != null) {
+                    waitingForRow = true
+                    jump = true
+                    restorePageFocus(page, generation, takeFocus = true)
+                    return true
+                }
+                (firstRow()?.cards?.firstOrNull() ?: librarySlot?.findViewWithTag<View>("clear_filters"))
                     ?.requestFocus()?.let { if (it) return true }
             }
             if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && heroResume.isFocused) {
@@ -938,7 +1018,11 @@ class MainActivity : Screen() {
         if (event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && event.action == KeyEvent.ACTION_DOWN && header.hasFocus()) {
             if (warning()?.requestFocus() == true) return true
             val remembered = lastCard()
-            if (remembered != null) { remembered.requestFocus(); return true }
+            if (remembered != null) {
+                placeInstant(remembered)
+                updateImages()
+                if (remembered.requestFocus()) return true
+            }
             if (pageSpot[page] != null) {
                 // The rows are still being rebuilt under a tab switch and the remembered card is coming: wait for it.
                 // (Dropping to row 1 here is what lost the place on every quick Down.)
@@ -957,8 +1041,10 @@ class MainActivity : Screen() {
      *  the card is found again by its row and its title, so the remembered place survives new cards — and the same
      *  title sitting in a row above (Continue Watching) never answers for the row the remote was really in. */
     private fun lastCard(): View? {
-        last?.takeIf { it.isAttachedToWindow && it.isShown }?.let { return it }
-        return spotCard(pageSpot[page])?.takeIf { it.isAttachedToWindow && it.isShown }
+        // Not isShown: a row below the band is kept INVISIBLE until it is placed (updateImages), and the old check
+        // made every remembered card past the third row read as gone — Down dropped to row 1 and overwrote the spot.
+        last?.takeIf { it.isAttachedToWindow && it.height > 0 }?.let { return it }
+        return spotCard(pageSpot[page])?.takeIf { it.isAttachedToWindow && it.height > 0 }
     }
 
     /** The card a remembered spot names, in the row it names; a grid row has no title, so its cards are searched. */
@@ -1222,7 +1308,8 @@ class MainActivity : Screen() {
             art.animate().cancel()
             // Racing along a row cancels fades midway: only a picture that's mostly in replaces the one behind,
             // otherwise the back keeps the last full picture and nothing flashes black.
-            if (art.drawable != null && art.alpha > 0.5f) {
+            val hadPrevious = art.drawable != null && art.alpha > 0.5f
+            if (hadPrevious) {
                 artBack.setImageDrawable(art.drawable)
                 artBack.scaleX = art.scaleX
                 artBack.scaleY = art.scaleY
@@ -1231,10 +1318,17 @@ class MainActivity : Screen() {
             art.scaleY = 1f
             art.alpha = 0f
             Images.load(url, art, artW, urgent = true, look = look, failed = ready) {
-                // Once the new art covers it, the old one lets go: otherwise the GPU paints a hidden full screen every frame.
-                art.enter(if (settledBrowse) HOME_ART_MS else if (artBack.drawable == null) LIGHTS_MS else ART_MS).alpha(1f).withEndAction {
+                if (cached && !hadPrevious) {
+                    // The page came back with its art already in memory (a rebuilt screen, a return): show it in
+                    // this frame instead of fading up from black over the window behind.
+                    art.alpha = 1f
                     artBack.setImageDrawable(null)
-                }.start()
+                } else {
+                    // Once the new art covers it, the old one lets go: otherwise the GPU paints a hidden full screen every frame.
+                    art.enter(if (settledBrowse) HOME_ART_MS else if (artBack.drawable == null) LIGHTS_MS else ART_MS).alpha(1f).withEndAction {
+                        artBack.setImageDrawable(null)
+                    }.start()
+                }
                 refrost()
                 ready?.invoke()
             }
@@ -1921,7 +2015,6 @@ class MainActivity : Screen() {
             if (grid) librarySlot = slot
             var shown: String? = null // what's on screen, to tell whether the fresh library changed anything
             var shownIds = "" // the titles on screen, in order: the same set can be refreshed in place
-            var shownOrder: List<String> = emptyList()
             var fresh = false
             fun show(prepared: HomeLibrary, force: Boolean = false) {
                 val (list, cw, metadata) = prepared
@@ -1964,25 +2057,29 @@ class MainActivity : Screen() {
                     } }
                     return
                 }
-                // The same titles with one moved to the front (just watched): slide the cards over, art and all.
-                if (!firstShow && p == Page.HOME && ids.toSet() == shownOrder.toSet()) {
+                // The same row with a title added, removed or moved (just watched): slide its cards and make only
+                // the new one's. A rebuild here blanked and reloaded every poster — the flash on the way back.
+                if (!firstShow && p == Page.HOME && ids.isNotEmpty()) {
                     val cont = rows.singleOrNull { isInside(it.view, slot) }?.takeIf { it.continueRow }
                     if (cont != null && cont.reorder(cw)) {
                         Diag.record("library: reorder")
                         shownIds = idsKey
-                        shownOrder = ids
                         return
                     }
                 }
                 Diag.record("library: REBUILD ${if (idsKey == shownIds) "same" else "changed"}")
                 shownIds = idsKey
-                shownOrder = ids
                 rows.filter { isInside(it.view, slot) }.forEach { r -> r.cards.forEach { it.unload() }; rows.remove(r) }
                 slot.removeAllViews()
                 if (p == Page.HOME) {
                     val items = cw.map(::libraryItem)
                     if (items.isNotEmpty()) {
-                        slot.addView(row(getString(R.string.row_continue), items.take(initialRowCards(false)), later(items), continueRow = true).view)
+                        // A remembered Continue Watching card past the initial screenful is made too, or the rebuild
+                        // cannot find it and the remote drops to the first card.
+                        val cwSpot = pageSpot[Page.HOME]?.takeIf { it.row == getString(R.string.row_continue) }
+                        val cwIndex = cwSpot?.let { spot -> items.indexOfFirst { it.id == spot.id } } ?: -1
+                        slot.addView(row(getString(R.string.row_continue),
+                            items.take(maxOf(initialRowCards(false), cwIndex + 1)), later(items), continueRow = true).view)
                         val took = android.os.SystemClock.uptimeMillis() - opened
                         android.util.Log.d("Alder", "page ${p.label}: Continue in $took ms")
                         Perf.note(this, p.label, "Continue", took)
@@ -2133,7 +2230,11 @@ class MainActivity : Screen() {
             val genres = catalogGenres(catalogs.flatMap { it.genres }.map { if (p.hasGenreShortcuts) genreLabel(it) else it })
             val hiddenRows = Settings.hiddenRows(this@MainActivity)
             val sections = sections(p, shelves, featuredHome).filterNot { it.first in hiddenRows }
-            val initialSections = maxOf(nextCatalogSection(sections.size, 0), minOf(oldSlots.size, sections.size))
+            // The remembered row is built at once, even when it sits below the first few: waiting for the page to
+            // scroll down to it was why a return to a deep row ended on row 1.
+            val spotSection = pageSpot[p]?.row?.takeIf { it.isNotEmpty() }?.let { row -> sections.indexOfFirst { it.first == row } } ?: -1
+            val initialSections = maxOf(nextCatalogSection(sections.size, 0),
+                minOf(oldSlots.size, sections.size), spotSection + 1)
             val genreNames = (if (p.isCatalog) sections.take(initialSections).map { it.first }.filter { name -> genres.any { it.equals(name, true) } }
                 else emptyList()).toMutableList()
             val genreResults = mutableMapOf<String, Boolean>()
@@ -2224,7 +2325,11 @@ class MainActivity : Screen() {
                         val restoreIndex = if (focusedTag != null && title == focusedRow?.title &&
                             (focused.isAttachedToWindow || restoreCatalogFocus != null))
                             items.indexOfFirst { "card:${it.id}" == focusedTag } else -1
-                        val initial = maxOf(initialRowCards(p == Page.LIVE), restoreIndex + 1)
+                        // The remembered card of this row reaches back as far as it is: cards past the initial screenful
+                        // are only made when the strip asks, and the spot could not be found among them.
+                        val spotIndex = pageSpot[p]?.takeIf { it.row == title }
+                            ?.let { spot -> items.indexOfFirst { it.id == spot.id } } ?: -1
+                        val initial = maxOf(initialRowCards(p == Page.LIVE), restoreIndex + 1, spotIndex + 1)
                         val made = row(title, items.take(maxOf(initial, old?.items?.size ?: initial)), more, wide = (p == Page.LIVE))
                         slot.addView(made.view)
                         // Any row on screen is enough: one add-on's failure must not cover the page.
@@ -2752,6 +2857,9 @@ class MainActivity : Screen() {
                     }
                     if (first) showHero(rows.first().items.first())
                     main.post(::updateImages)
+                    // A remembered grid card on a later page comes with it: page on (bounded) until it is in.
+                    val spot = pageSpot[Page.DISCOVER]
+                    if (!done && next <= 5 && spot != null && rows.none { r -> r.items.any { it.id == spot.id } }) more()
                 }) { e ->
                     val reason = failureOf(e)
                     FailureLog.record(FailureLog.Operation.CATALOG, reason)
@@ -2953,8 +3061,12 @@ class MainActivity : Screen() {
         }
         val column = column(Gravity.START).apply { setPadding(0, 0, 0, dp(SAFE_BOTTOM)) }
         slot.addView(column)
-        val restore = items.indexOfFirst { "card:${it.id}" == focusTag }.takeIf { it >= 0 }
-            ?: removedIndex?.coerceIn(items.indices) ?: 0.takeIf { focusTag != null }
+        // The grid remembers too: the spot names the title (its rows have no title of their own), so a return to My
+        // Lobby, or a rebuild while a title was open, does not open on the first poster.
+        val spotId = pageSpot[Page.LIBRARY]?.takeIf { it.row.isEmpty() }?.id
+        val wanted = (focusTag as? String)?.removePrefix("card:") ?: spotId
+        val restore = items.indexOfFirst { it.id == wanted }.takeIf { it >= 0 }
+            ?: removedIndex?.coerceIn(items.indices) ?: 0.takeIf { focusTag != null || spotId != null }
         if (restore == null) showHero(items.first())
         val previousFocus = currentFocus
         items.chunked(LIST_COLUMNS).forEachIndexed { index, cards ->
@@ -3277,25 +3389,29 @@ class MainActivity : Screen() {
          */
         fun reorder(entries: List<JSONObject>): Boolean {
             val byId = cards.associateBy { (it.payload as? Item)?.id }
+            val before = cards.toList()
             val full = entries.map(::libraryItem)
-            val shown = cards.size
-            if (full.size < shown) return false // the list shrank: a rebuild drops the cards past its end
-            val ordered = full.take(shown).map { byId[it.id] ?: return false } // a new title at the front needs its card made
+            if (full.isEmpty()) return false // nothing is watching: the caller rebuilds (and drops the row)
+            // As many cards as the row shows now; a title entering at the front pushes the last into the tail.
+            val count = minOf(cards.size.coerceAtLeast(1), full.size)
+            val ordered = full.take(count).mapIndexed { i, item -> byId[item.id] ?: makeCard(item, i) }
             val keep = cards.getOrNull(selected)?.takeIf { it.isFocused }
+            val hadFocus = view.hasFocus() || keep != null
             items.clear()
             ordered.forEach { items += it.payload as Item }
             // The rest of the list, in the library's new order: a rebuilt row used to get this, and it is what
             // scrolling on asks for.
             more = later(full)
             rail.reorder(ordered)
+            (before - ordered.toSet()).forEach { it.unload() } // the title watched/dropped: let its poster go
             val fresh = entries.associateBy { it.optString("_id") }
             ordered.forEach { card ->
                 val item = card.payload as? Item ?: return@forEach
                 fresh[item.id]?.let(::libraryItem)?.let { refreshWatch(item, it, card) }
             }
-            // The focused card may have a new index: put the remote back on it once the strip holds it again.
-            val target = keep?.let { cards.indexOf(it) }?.takeIf { it >= 0 }
-            if (target != null) cards.getOrNull(target)?.requestFocus()
+            // The remote stays in this row: on the same card if it is still here (its index may have moved), else on
+            // whichever card now holds its place — never dropped to the top bar by the strip being emptied.
+            if (hadFocus) cards.getOrNull(rail.selected)?.requestFocus()
             return true
         }
 
@@ -3536,16 +3652,19 @@ class MainActivity : Screen() {
 
         if (pick || Settings.alwaysList(this)) {
             returnToCard = true
+            childOpened = true
             startActivity(intent)
             return
         }
 
         returnToCard = true
+        childOpened = true
         startActivity(Intent(this, PlayerActivity::class.java).putExtras(intent))
     }
 
     private fun openDetails(item: Item) {
         returnToCard = true
+        childOpened = true
         startActivity(Intent(this, DetailsActivity::class.java)
             .putExtra("type", item.type).putExtra("id", item.id).putExtra("name", item.name)
             .putExtra("poster", item.poster).putExtra("background", item.art).putExtra("videoId", item.videoId))

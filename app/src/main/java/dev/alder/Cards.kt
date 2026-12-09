@@ -476,7 +476,7 @@ internal class HorizontalCardRail(
 
     /** The same cards in a new order (Continue Watching after a film): move the views, never reload their art. */
     fun reorder(order: List<MediaCardView>) {
-        if (order.size != cards.size || order.isEmpty()) return
+        if (order.isEmpty()) return
         if (order.size == cards.size && order.indices.all { order[it] === cards[it] }) return
         val keepFocus = cards.firstOrNull { it.isFocused }
         anim?.cancel()

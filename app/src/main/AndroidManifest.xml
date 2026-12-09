@@ -44,7 +44,10 @@
         <activity android:name=".SearchActivity" android:screenOrientation="landscape" />
         <activity android:name=".SettingsActivity" android:screenOrientation="landscape" />
         <activity android:name=".AddonsActivity" android:screenOrientation="landscape" />
-        <activity android:name=".DetailsActivity" android:screenOrientation="landscape" />
+        <!-- Translucent, like the sources: the page paints every pixel itself, and the screen behind stays alive, so
+             Back returns to it in the same frame instead of a window rebuilt from black. Fixed orientation is not
+             allowed on a translucent activity, hence none here (the TV is landscape anyway). -->
+        <activity android:name=".DetailsActivity" android:theme="@style/Alder.Over" />
         <activity android:name=".StreamsActivity" android:theme="@style/Alder.Over" />
         <activity
             android:name=".PlayerActivity"

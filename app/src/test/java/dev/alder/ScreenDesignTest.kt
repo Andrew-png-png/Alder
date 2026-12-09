@@ -321,6 +321,16 @@ class ScreenDesignTest {
         assertEquals(listOf("first", "later"), searchAnswersInAddonOrder(answers))
     }
 
+    @Test fun searchFilesAreNotTitles() {
+        // Metadata id spaces are titles; anything else a share add-on answered with is a file.
+        assertEquals(false, isFileResult("tt1160419"))
+        assertEquals(false, isFileResult("tmdb:438631"))
+        assertEquals(false, isFileResult("kitsu:123"))
+        assertEquals(false, isFileResult("tvdb:123456"))
+        assertEquals(true, isFileResult("Dune.2021.2160p.mkv"))
+        assertEquals(true, isFileResult("a1b2c3d4e5f6"))
+    }
+
     @Test fun episodeDateUsesOnlyValidAvailableDates() {
         assertEquals("25 Sep 2013", episodeDate("2013-09-25T00:00:00.000Z", java.util.Locale.US))
         assertEquals(null, episodeDate("2013-02-30"))

@@ -399,6 +399,7 @@
     <string name="search_hold_to_remove">Hold OK to remove</string>
     <string name="search_unavailable">Search is unavailable right now.</string>
     <string name="search_no_matches">No matches · Try a shorter title</string>
+    <string name="search_files">Files</string>
     <plurals name="search_titles">
         <item quantity="one">%1$d title</item>
         <item quantity="other">%1$d titles</item>

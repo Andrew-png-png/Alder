@@ -382,6 +382,7 @@
     <string name="search_hold_to_remove">Maintenez OK pour retirer</string>
     <string name="search_unavailable">La recherche est indisponible pour le moment.</string>
     <string name="search_no_matches">Aucun résultat · Essayez un titre plus court</string>
+    <string name="search_files">Fichiers</string>
     <plurals name="search_titles">
         <item quantity="one">%1$d titre</item>
         <item quantity="many">%1$d titres</item>

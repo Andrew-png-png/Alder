@@ -386,6 +386,7 @@
     <string name="search_hold_to_remove">اضغط مطولًا على موافق للإزالة</string>
     <string name="search_unavailable">البحث غير متاح حاليًا.</string>
     <string name="search_no_matches">لا توجد نتائج مطابقة · جرّب عنوانًا أقصر</string>
+    <string name="search_files">الملفات</string>
     <plurals name="search_titles">
         <item quantity="zero">لا عناوين</item>
         <item quantity="one">عنوان واحد</item>

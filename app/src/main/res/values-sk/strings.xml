@@ -377,6 +377,7 @@
     <string name="search_hold_to_remove">Podržte OK na odstránenie</string>
     <string name="search_unavailable">Hľadanie momentálne nie je dostupné.</string>
     <string name="search_no_matches">Žiadna zhoda · Skúste kratší názov</string>
+    <string name="search_files">Súbory</string>
     <plurals name="search_titles">
         <item quantity="one">%1$d titul</item>
         <item quantity="few">%1$d tituly</item>

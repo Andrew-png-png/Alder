@@ -57,6 +57,16 @@ internal fun searchRenderKey(sections: Map<String, List<String>>, query: String)
 
 internal fun <T> searchAnswersInAddonOrder(answers: Array<List<T>?>): List<T> = answers.filterNotNull().flatten()
 
+/**
+ * A result from a share add-on (Webshare and the like) is a file, not a title: its id is not one a metadata add-on
+ * uses. Files go in a row of their own at the bottom of the results, so the film the viewer searched for is never
+ * buried under its own copies and the count of titles is never padded with them.
+ */
+internal fun isFileResult(id: String): Boolean = METADATA_ID_PREFIXES.none { id.startsWith(it, ignoreCase = true) }
+
+private val METADATA_ID_PREFIXES =
+    listOf("tt", "tmdb:", "kitsu:", "tvdb:", "anidb:", "mal:", "simkl:", "trakt:", "letterboxd:")
+
 /** House Lights search, as Stremio's TV app does it: the Android TV keyboard, title completions while typing, results on Search. */
 class SearchActivity : Screen() {
     private lateinit var art: ImageView
@@ -626,19 +636,22 @@ class SearchActivity : Screen() {
                     .filter { it.type == "movie" || it.type == "series" || it.type == "anime" }
                     .filterNot { isAddonMessage(it.name) }
                     .distinctBy { it.type to it.id }
-                val ranked = rankSearchTitles(found, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
-                    // Real titles (IMDb ids) first: a file from a share add-on never pushes a film below the fold.
-                    .sortedByDescending { it.id.startsWith("tt") }
+                // A share add-on's files are not titles: they sit in one row at the bottom, below every film
+                // and show, so they never fill the titles' places or stand in for a result that hasn't answered.
+                val (files, titles) = found.partition { isFileResult(it.id) }
+                val ranked = rankSearchTitles(titles, query, rating = { it.rating?.toDoubleOrNull() }) { it.name }
+                val fileResults = rankSearchTitles(files, query) { it.name }
                 val sections = linkedMapOf(getString(R.string.tab_movies) to ranked.filter { it.type == "movie" }.take(PER_TYPE),
                     getString(R.string.tab_shows) to ranked.filter { it.type == "series" }.take(PER_TYPE),
-                    getString(R.string.tab_anime) to ranked.filter { it.type == "anime" }.take(PER_TYPE))
+                    getString(R.string.tab_anime) to ranked.filter { it.type == "anime" }.take(PER_TYPE),
+                    getString(R.string.search_files) to fileResults.take(PER_TYPE))
                     .filterValues { it.isNotEmpty() }
                 val settled = final || completed == addons.size
                 // A share add-on answers in seconds with its files; the metadata one takes a round trip with the
                 // film. Hold the files until a real title is in, or every add-on has answered (SEARCH_WAIT settles
                 // the page at the latest): the film never appears under its own share files, and the list never
                 // redraws — moving the remote — under someone already reading it.
-                val titlesIn = ranked.any { it.id.startsWith("tt") }
+                val titlesIn = ranked.isNotEmpty()
                 if (sections.isNotEmpty() && (titlesIn || settled)) {
                     // As Stremio does: the remote lands on the results as soon as the first answer draws, not when the last add-on settles.
                     render(sections, query, moveFocus && !userMovedFocus)
@@ -849,7 +862,7 @@ class SearchActivity : Screen() {
 
     private companion object {
         const val RECENT = 8
-        const val PER_TYPE = 12
+        const val PER_TYPE = 20
         const val SUGGESTIONS = 5
         const val SUGGEST_PAUSE = 200L
         const val SEARCH_WAIT = 8500L // the page settles after the slowest addon bound; late answers still draw
